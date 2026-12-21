@@ -12,7 +12,16 @@ A fast, modular Rust terminal editor blending **Vim modal editing** with **Emacs
 ## Install & Run
 
 ```sh
-cargo install --path .
+# Install binary via Cargo
+cargo install --path . --locked
+
+# Or from source / GitHub
+./scripts/install.sh
+```
+
+See [docs/installation.md](docs/installation.md) for source builds and per-distro package configs (`packaging/arch`, `packaging/debian`, `packaging/rpm`, `packaging/nix`, `packaging/homebrew`).
+
+```sh
 dvim                  # start on dashboard
 dvim path/to/file     # open file
 dvim path/to/folder   # open two-pane directory browser
@@ -24,6 +33,7 @@ Dvim requires a POSIX terminal (`/dev/tty`) and `stty`. Build locally without in
 
 Full guides live in [`docs/`](docs/README.md):
 
+- [Installation & Distro Packages](docs/installation.md)
 - [Keybindings & Navigation](docs/keybindings.md)
 - [LSP & IntelliSense](docs/lsp-and-intellisense.md)
 - [Plugins, Git & Background Jobs](docs/plugins-and-jobs.md)

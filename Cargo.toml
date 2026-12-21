@@ -3,6 +3,11 @@ name = "dvim"
 version = "0.1.0"
 edition = "2021"
 description = "A terminal text editor blending Vim and Emacs workflows"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/aditya-nv-06/dvim"
+keywords = ["editor", "vim", "emacs", "tui", "lsp"]
+categories = ["command-line-utilities", "text-editors"]
 
 [[bin]]
 name = "dvim"
