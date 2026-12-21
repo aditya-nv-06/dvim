@@ -611,7 +611,7 @@ pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
         "  :!<cmd> / :bg    Run shell cmd / background server   :jobs  Manage jobs",
         "  :plugins / :nvim / :emacs   Dvim, Neovim & Emacs plugin manager",
         "  :w / :wa / :wq   Save / save all / save & quit (:q, :qa!)",
-        "  :gs / :gd        Git status / diff (requires .git repo)",
+        "  :gs / :G         Interactive Git UI (stage, diff, commit)  :gd  Git diff",
         "",
         "Press any key to return",
     ];

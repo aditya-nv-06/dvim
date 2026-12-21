@@ -209,6 +209,71 @@ impl Editor {
                     _ => {}
                 }
             }
+            Overlay::Git(state) => {
+                let len = state.entries.len();
+                match key {
+                    Key::Char('j') | Key::Down | Key::Ctrl('n') => {
+                        if len > 0 {
+                            state.selected = (state.selected + 1).min(len - 1);
+                            state.refresh_diff();
+                        }
+                    }
+                    Key::Char('k') | Key::Up | Key::Ctrl('p') => {
+                        state.selected = state.selected.saturating_sub(1);
+                        state.refresh_diff();
+                    }
+                    Key::Char('J') | Key::PageDown => {
+                        state.diff_scroll =
+                            (state.diff_scroll + 5).min(state.diff_lines.len().saturating_sub(1));
+                    }
+                    Key::Char('K') | Key::PageUp => {
+                        state.diff_scroll = state.diff_scroll.saturating_sub(5);
+                    }
+                    Key::Char('s') | Key::Char(' ') => {
+                        if let Some(entry) = state.selected_entry().cloned() {
+                            match crate::git::toggle_stage(&entry) {
+                                Ok(msg) => {
+                                    self.message = msg;
+                                    state.refresh();
+                                }
+                                Err(err) => self.message = format!("Git: {err}"),
+                            }
+                        }
+                    }
+                    Key::Char('a') => match crate::git::stage_all() {
+                        Ok(msg) => {
+                            self.message = msg;
+                            state.refresh();
+                        }
+                        Err(err) => self.message = format!("Git: {err}"),
+                    },
+                    Key::Char('u') => match crate::git::unstage_all() {
+                        Ok(msg) => {
+                            self.message = msg;
+                            state.refresh();
+                        }
+                        Err(err) => self.message = format!("Git: {err}"),
+                    },
+                    Key::Char('c') => {
+                        self.begin_prompt("Git commit message: ");
+                        keep = false;
+                    }
+                    Key::Char('r') => {
+                        state.refresh();
+                        self.message = "Refreshed Git status".to_owned();
+                    }
+                    Key::Enter => {
+                        if let Some(entry) = state.selected_entry() {
+                            let path = PathBuf::from(&entry.path);
+                            self.open_file(&path);
+                            return;
+                        }
+                        keep = false;
+                    }
+                    Key::Escape | Key::Char('q') | Key::Ctrl('c') => keep = false,
+                    _ => {}
+                }
+            }
             Overlay::Extensions { plugins, selected } => {
                 let len = plugins.len();
                 match key {
@@ -501,6 +566,12 @@ impl Editor {
                     self.open_directory(&parent);
                 }
             }
+            Key::Char('r') => {
+                if let Some(dir) = self.active_buf().browser_dir.clone() {
+                    self.open_directory(&dir);
+                    self.message = "Refreshed directory".to_owned();
+                }
+            }
             Key::Char('q') | Key::Escape => {
                 let browser_id = self.active_buffer_id();
                 self.delete_buffer(browser_id, true);
@@ -516,13 +587,7 @@ impl Editor {
                 let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
                 self.open_directory(&cwd);
             }
-            Key::Char('g') => {
-                if crate::git::current_dir_is_repo() {
-                    self.open_output_buffer("[git status]", crate::git::status());
-                } else {
-                    self.message = "Not a Git repository (run `git init` first)".to_owned();
-                }
-            }
+            Key::Char('g') => self.open_git_ui(),
             Key::Char('t') => self.open_toolbox(),
             Key::Char('e') => self.open_extensions_overlay(),
             Key::Char('i') | Key::Enter | Key::Escape => {

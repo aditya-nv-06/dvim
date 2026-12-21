@@ -85,6 +85,46 @@ pub(super) fn draw_pane(
         (win.row, win.col, win.top, win.left, win.folds.clone())
     };
 
+    // Browser buffer gets a dedicated two-pane UI with icons, sizes, and live preview.
+    if is_browser {
+        let mut scroll_top = win_top;
+        if let Some(buf) = editor.buffer(buf_id) {
+            super::browser_ui::draw_browser(frame, buf, win_row, &mut scroll_top, body, &theme);
+        }
+        editor.window_mut(win_id).top = scroll_top;
+
+        let (title, entry_count) = editor
+            .buffer(buf_id)
+            .map(|b| (b.title.as_str(), b.browser_entries.len()))
+            .unwrap_or(("dir", 0));
+        let mode_label = "BROWSER";
+        let status_bg = if is_active {
+            theme.surface_alt
+        } else {
+            theme.surface
+        };
+        let status_fg = if is_active { theme.fg } else { theme.muted };
+        let pill = format!(" {mode_label} ");
+        let info = format!(" {title}  {}/{entry_count} entries ", win_row + 1);
+        let pad = " ".repeat(
+            (status_area.width as usize)
+                .saturating_sub(pill.chars().count() + info.chars().count()),
+        );
+        let status_line = Line::from(vec![
+            Span::styled(
+                pill,
+                Style::default()
+                    .fg(theme.accent_fg)
+                    .bg(theme.info)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(info, Style::default().fg(status_fg).bg(status_bg)),
+            Span::styled(pad, Style::default().bg(status_bg)),
+        ]);
+        frame.render_widget(Paragraph::new(status_line), status_area);
+        return None;
+    }
+
     // Collect visible row indices starting from win_top (skipping folded lines).
     let mut visible_row_indices = Vec::with_capacity(content_height);
     let mut r = win_top;
@@ -229,13 +269,18 @@ pub(super) fn draw_pane(
             continue;
         }
 
+        let is_diff_buf = buf.title == "[git diff]";
         let line_code_fence = markdown && content.trim_start().starts_with("```");
-        let base_style = if markdown {
+        let base_style = if is_diff_buf {
+            super::git_ui::diff_line_style(content, &theme)
+        } else if markdown {
             markdown::markdown_style(content, in_code || line_code_fence, &theme)
         } else {
             Style::default().fg(theme.fg).bg(theme.bg)
         };
-        let inline_styles = if markdown {
+        let inline_styles = if is_diff_buf {
+            vec![base_style; content.chars().count()]
+        } else if markdown {
             markdown::markdown_inline_styles(
                 content,
                 base_style,

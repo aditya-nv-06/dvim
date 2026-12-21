@@ -2,6 +2,27 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitEntry {
+    pub(crate) index_status: char,
+    pub(crate) worktree_status: char,
+    pub(crate) path: String,
+}
+
+impl GitEntry {
+    pub(crate) fn is_staged(&self) -> bool {
+        self.index_status != ' ' && self.index_status != '?'
+    }
+
+    pub(crate) fn is_untracked(&self) -> bool {
+        self.index_status == '?' && self.worktree_status == '?'
+    }
+
+    pub(crate) fn status_badge(&self) -> String {
+        format!("{}{}", self.index_status, self.worktree_status)
+    }
+}
+
 pub(crate) fn is_repo(dir: &Path) -> bool {
     dir.ancestors()
         .any(|ancestor| ancestor.join(".git").exists())
@@ -29,15 +50,6 @@ pub(crate) fn branch_name(dir: &Path) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-pub(crate) fn status() -> io::Result<String> {
-    if !current_dir_is_repo() {
-        return Err(io::Error::other(
-            "Not a Git repository (run `git init` first)",
-        ));
-    }
-    run(&["status", "--short", "--branch"])
-}
-
 pub(crate) fn diff() -> io::Result<String> {
     if !current_dir_is_repo() {
         return Err(io::Error::other(
@@ -45,6 +57,95 @@ pub(crate) fn diff() -> io::Result<String> {
         ));
     }
     run(&["diff", "--no-ext-diff", "--"])
+}
+
+pub(crate) fn entries() -> io::Result<Vec<GitEntry>> {
+    if !current_dir_is_repo() {
+        return Err(io::Error::other(
+            "Not a Git repository (run `git init` first)",
+        ));
+    }
+    let raw = run(&["status", "--porcelain=v1", "-z"])?;
+    let mut out = Vec::new();
+    for record in raw.split('\0') {
+        if record.len() < 4 {
+            continue;
+        }
+        let mut chars = record.chars();
+        let index_status = chars.next().unwrap_or(' ');
+        let worktree_status = chars.next().unwrap_or(' ');
+        let path = record[3..].to_owned();
+        if !path.is_empty() {
+            out.push(GitEntry {
+                index_status,
+                worktree_status,
+                path,
+            });
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn diff_for_entry(entry: &GitEntry) -> Vec<String> {
+    if entry.is_untracked() {
+        let path = Path::new(&entry.path);
+        if path.is_dir() {
+            return vec![format!("(untracked directory: {})", entry.path)];
+        }
+        return crate::picker::file_preview(path, 120);
+    }
+    let mut lines = Vec::new();
+    if entry.is_staged() {
+        if let Ok(staged) = run(&["diff", "--cached", "--no-ext-diff", "--", &entry.path]) {
+            if !staged.trim().is_empty() {
+                lines.push("=== STAGED CHANGES ===".to_owned());
+                lines.extend(staged.lines().map(str::to_owned));
+            }
+        }
+    }
+    if entry.worktree_status != ' ' {
+        if let Ok(unstaged) = run(&["diff", "--no-ext-diff", "--", &entry.path]) {
+            if !unstaged.trim().is_empty() {
+                if !lines.is_empty() {
+                    lines.push(String::new());
+                }
+                lines.push("=== UNSTAGED CHANGES ===".to_owned());
+                lines.extend(unstaged.lines().map(str::to_owned));
+            }
+        }
+    }
+    if lines.is_empty() {
+        lines.push("(no diff output)".to_owned());
+    }
+    lines
+}
+
+pub(crate) fn toggle_stage(entry: &GitEntry) -> io::Result<String> {
+    if entry.is_staged() && entry.worktree_status == ' ' {
+        run(&["reset", "HEAD", "--", &entry.path])?;
+        Ok(format!("Unstaged {}", entry.path))
+    } else {
+        run(&["add", "--", &entry.path])?;
+        Ok(format!("Staged {}", entry.path))
+    }
+}
+
+pub(crate) fn stage_all() -> io::Result<String> {
+    run(&["add", "-A"])?;
+    Ok("Staged all changes".to_owned())
+}
+
+pub(crate) fn unstage_all() -> io::Result<String> {
+    run(&["reset", "HEAD"])?;
+    Ok("Unstaged all changes".to_owned())
+}
+
+pub(crate) fn commit(message: &str) -> io::Result<String> {
+    let trimmed = message.trim();
+    if trimmed.is_empty() {
+        return Err(io::Error::other("Commit message cannot be empty"));
+    }
+    run(&["commit", "-m", trimmed])
 }
 
 fn run(args: &[&str]) -> io::Result<String> {
@@ -78,5 +179,26 @@ mod tests {
         std::fs::create_dir_all(plain.join(".git")).unwrap();
         assert!(is_repo(&plain));
         std::fs::remove_dir_all(&plain).unwrap();
+    }
+
+    #[test]
+    fn git_entry_status_helpers_report_staged_and_untracked() {
+        let staged = GitEntry {
+            index_status: 'M',
+            worktree_status: ' ',
+            path: "src/main.rs".to_owned(),
+        };
+        assert!(staged.is_staged());
+        assert!(!staged.is_untracked());
+        assert_eq!(staged.status_badge(), "M ");
+
+        let untracked = GitEntry {
+            index_status: '?',
+            worktree_status: '?',
+            path: "new.rs".to_owned(),
+        };
+        assert!(!untracked.is_staged());
+        assert!(untracked.is_untracked());
+        assert_eq!(untracked.status_badge(), "??");
     }
 }

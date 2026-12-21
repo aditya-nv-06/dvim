@@ -20,6 +20,19 @@ impl Editor {
             self.save_active(Some(command));
             return;
         }
+        if self.command_prefix == "Git commit message: " {
+            self.command_prefix = ":".to_owned();
+            if !command.is_empty() {
+                match crate::git::commit(command) {
+                    Ok(_) => {
+                        self.message = format!("Committed: {command}");
+                        self.open_git_ui();
+                    }
+                    Err(err) => self.message = format!("Git commit: {err}"),
+                }
+            }
+            return;
+        }
         if self.command_prefix == "Install plugin (url or owner/repo): " {
             self.command_prefix = ":".to_owned();
             if !command.is_empty() {
@@ -210,9 +223,7 @@ impl Editor {
             "zM" => self.close_all_folds(),
             "zR" => self.open_all_folds(),
             "extensions" | "ext" | "plugins" => self.open_extensions_overlay(),
-            "gs" | "G" | "Git" | "git status" => {
-                self.open_output_buffer("[git status]", crate::git::status());
-            }
+            "gs" | "G" | "Git" | "git status" => self.open_git_ui(),
             "gd" | "git diff" => {
                 self.open_output_buffer("[git diff]", crate::git::diff());
             }
@@ -386,7 +397,7 @@ impl Editor {
                 }
             }
             _ if command.starts_with("git ") => match command[4..].trim() {
-                "status" => self.open_output_buffer("[git status]", crate::git::status()),
+                "status" => self.open_git_ui(),
                 "diff" => self.open_output_buffer("[git diff]", crate::git::diff()),
                 _ => self.message = "Supported Git commands: status, diff".to_owned(),
             },

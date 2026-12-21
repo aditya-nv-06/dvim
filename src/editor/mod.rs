@@ -80,6 +80,7 @@ pub(crate) enum Overlay {
     Jobs {
         selected: usize,
     },
+    Git(crate::view::git_ui::GitOverlayState),
     Extensions {
         plugins: Vec<crate::extensions::PluginInfo>,
         selected: usize,
@@ -309,6 +310,16 @@ impl Editor {
     pub(crate) fn open_jobs_overlay(&mut self) {
         self.dashboard = false;
         self.overlay = Some(Overlay::Jobs { selected: 0 });
+    }
+
+    pub(crate) fn open_git_ui(&mut self) {
+        match crate::view::git_ui::GitOverlayState::load() {
+            Ok(state) => {
+                self.dashboard = false;
+                self.overlay = Some(Overlay::Git(state));
+            }
+            Err(err) => self.message = err,
+        }
     }
 
     pub(crate) fn toggle_file_tree(&mut self) {

@@ -1,4 +1,6 @@
+mod browser_ui;
 mod dashboard;
+pub(crate) mod git_ui;
 pub(crate) mod markdown;
 mod overlays;
 mod pane;
@@ -169,6 +171,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, editor: &mut Editor) {
             }
             Overlay::Jobs { selected } => {
                 overlays::draw_jobs(frame, &editor.jobs, *selected, &theme);
+            }
+            Overlay::Git(state) => {
+                git_ui::draw_git(frame, state, &theme);
             }
             Overlay::Extensions { plugins, selected } => {
                 overlays::draw_extensions(frame, plugins, *selected, &theme);
