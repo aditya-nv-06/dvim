@@ -739,4 +739,30 @@ mod tests {
         editor.new_scratch_buffer();
         assert_eq!(editor.active_buf().title, "[scratch]");
     }
+
+    #[test]
+    fn filter_and_occur_commands_work_with_undo() {
+        let mut editor = Editor::new(None);
+        editor.dashboard = false;
+        editor.active_buf_mut().lines = vec![
+            "alpha one".to_owned(),
+            "beta two".to_owned(),
+            "alpha three".to_owned(),
+        ];
+
+        editor.execute_command("occur alpha");
+        assert!(matches!(
+            editor.overlay,
+            Some(Overlay::Locations { ref items, .. }) if items.len() == 2
+        ));
+        editor.overlay = None;
+
+        editor.execute_command("filter alpha");
+        assert_eq!(editor.active_buf().lines, vec!["alpha one", "alpha three"]);
+        editor.undo();
+        assert_eq!(editor.active_buf().lines.len(), 3);
+
+        editor.execute_command("filter! beta");
+        assert_eq!(editor.active_buf().lines, vec!["alpha one", "alpha three"]);
+    }
 }

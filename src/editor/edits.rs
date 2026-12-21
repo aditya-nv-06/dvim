@@ -564,6 +564,99 @@ impl Editor {
         buf.dirty = true;
         self.clamp_active();
     }
+
+    pub(crate) fn filter_lines(&mut self, pattern: &str, invert: bool) {
+        let pat = pattern.trim();
+        if pat.is_empty() {
+            self.message = "Usage: :filter <pattern> (or :filter! <pattern> to exclude)".to_owned();
+            return;
+        }
+        if self.active_buf().readonly {
+            self.message = "Buffer is read-only".to_owned();
+            return;
+        }
+        let smart_case = !pat.chars().any(char::is_uppercase);
+        let pat_lower = pat.to_lowercase();
+        let (cur_row, cur_col) = (self.active_win().row, self.active_win().col);
+        let buf = self.active_buf_mut();
+        let total = buf.lines.len();
+        let mut kept: Vec<String> = buf
+            .lines
+            .iter()
+            .filter(|line| {
+                let matched = if smart_case {
+                    line.to_lowercase().contains(&pat_lower)
+                } else {
+                    line.contains(pat)
+                };
+                if invert {
+                    !matched
+                } else {
+                    matched
+                }
+            })
+            .cloned()
+            .collect();
+        if kept.is_empty() {
+            kept.push(String::new());
+        }
+        let kept_count = kept.len();
+        buf.save_undo(cur_row, cur_col);
+        buf.lines = kept;
+        buf.dirty = true;
+        let win = self.active_win_mut();
+        win.row = 0;
+        win.col = 0;
+        win.top = 0;
+        win.left = 0;
+        win.folds.clear();
+        self.clamp_active();
+        let verb = if invert { "Excluded" } else { "Kept" };
+        self.message = format!("{verb} filter '{pat}': {kept_count}/{total} line(s) (u to undo)");
+    }
+
+    pub(crate) fn occur_lines(&mut self, pattern: &str) {
+        let pat = pattern.trim();
+        if pat.is_empty() {
+            self.message = "Usage: :occur <pattern>".to_owned();
+            return;
+        }
+        let smart_case = !pat.chars().any(char::is_uppercase);
+        let pat_lower = pat.to_lowercase();
+        let path = self
+            .active_path()
+            .unwrap_or_else(|| std::path::PathBuf::from(&self.active_buf().title));
+        let items: Vec<crate::lsp::protocol::LocationItem> = self
+            .active_buf()
+            .lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| {
+                let col_byte = if smart_case {
+                    line.to_lowercase().find(&pat_lower)
+                } else {
+                    line.find(pat)
+                }?;
+                let col = line[..col_byte.min(line.len())].chars().count();
+                Some(crate::lsp::protocol::LocationItem {
+                    path: path.clone(),
+                    row,
+                    col,
+                    label: format!("{:>4}: {}", row + 1, line.trim()),
+                })
+            })
+            .collect();
+        if items.is_empty() {
+            self.message = format!("No lines matching '{pat}'");
+        } else {
+            let count = items.len();
+            self.overlay = Some(super::Overlay::Locations {
+                title: format!("Matches for '{pat}' ({count})"),
+                items,
+                selected: 0,
+            });
+        }
+    }
 }
 
 fn comment_prefix(path: Option<&std::path::Path>) -> &'static str {

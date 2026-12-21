@@ -26,6 +26,11 @@ pub(super) fn draw_pane(
     let buf_id = editor.window(win_id).buffer_id;
     let show_numbers = editor.show_numbers;
     let selection = if is_active { editor.selection() } else { None };
+    let search_term = if is_active && !editor.search_term.is_empty() {
+        Some(editor.search_term.clone())
+    } else {
+        None
+    };
     let mode = editor.mode;
 
     let (line_count, is_browser, number_width) = {
@@ -297,6 +302,10 @@ pub(super) fn draw_pane(
         };
 
         let row_hints = hints_by_row.get(&row_idx);
+        let search_hits = search_term
+            .as_deref()
+            .map(|term| find_char_ranges(content, term))
+            .unwrap_or_default();
         let hex_colors = extract_hex_colors(content);
         let conflict_bg = if content.starts_with("<<<<<<<") {
             Some(theme.info)
@@ -352,10 +361,18 @@ pub(super) fn draw_pane(
                     .find(|(s, e, _)| col_idx >= *s && col_idx < *e)
                     .map(|(_, _, name)| semantic_style(name))
             });
+            let is_search_hit = search_hits
+                .iter()
+                .any(|&(s, e)| col_idx >= s && col_idx < e);
             let mut style = if selected {
                 Style::default()
                     .fg(theme.selection_fg)
                     .bg(theme.selection_bg)
+            } else if is_search_hit {
+                Style::default()
+                    .fg(theme.accent_fg)
+                    .bg(theme.warning)
+                    .add_modifier(Modifier::BOLD)
             } else if let Some(cbg) = conflict_bg {
                 Style::default()
                     .fg(theme.accent_fg)
@@ -564,6 +581,25 @@ fn semantic_style(name: &str) -> Style {
         _ => Color::Reset,
     };
     Style::default().fg(color)
+}
+
+fn find_char_ranges(line: &str, term: &str) -> Vec<(usize, usize)> {
+    if term.is_empty() {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let term_chars = term.chars().count();
+    let mut from = 0;
+    while let Some(offset) = line[from..].find(term) {
+        let byte_start = from + offset;
+        let char_start = line[..byte_start].chars().count();
+        ranges.push((char_start, char_start + term_chars));
+        from = byte_start + term.len();
+        if from >= line.len() {
+            break;
+        }
+    }
+    ranges
 }
 
 fn extract_hex_colors(line: &str) -> Vec<(usize, usize, (u8, u8, u8))> {

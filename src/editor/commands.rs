@@ -229,6 +229,23 @@ impl Editor {
             }
 
             // Parameterized commands
+            _ if command.starts_with("filter! ") => {
+                self.filter_lines(&command[8..], true);
+            }
+            _ if command.starts_with("vfilter ") => {
+                self.filter_lines(&command[8..], true);
+            }
+            _ if command.starts_with("filter ") => {
+                self.filter_lines(&command[7..], false);
+            }
+            _ if command == "filter" || command == "filter!" => {
+                self.message =
+                    "Usage: :filter <pattern> or :filter! <pattern> (exclude)".to_owned();
+            }
+            _ if command.starts_with("occur ") || command.starts_with("grep ") => {
+                let pat = command.split_once(' ').map(|(_, r)| r).unwrap_or("");
+                self.occur_lines(pat);
+            }
             _ if command.starts_with('!') => {
                 let raw = command[1..].trim();
                 if let Some(bg_cmd) = raw.strip_suffix('&') {

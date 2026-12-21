@@ -46,7 +46,9 @@
 - `h`, `j`, `k`, `l`, `w`, `b`, `e`, `0`, `^`, `$`, `gg`, `G`, `PageUp`/`PageDown`: motions
 - `x`, `dd`, `dw`, `yy`, `yw`, `p`, `P`, `v`/`V`, `u`, `Ctrl+r`: edit, visual select, yank/paste (system clipboard via `wl-copy`/`xclip`/`xsel` with internal register fallback), undo/redo
 - `gcc` (Normal) / `gc` (Visual): toggle language-aware line comments
-- `/pattern`, `n`, `N`, `:nohl`: search
+- `/pattern`, `n`, `N`, `:nohl`: search (highlights all matches in the active pane)
+- `:filter <pattern>` / `:filter! <pattern>` (`:vfilter`): keep or exclude matching lines in the buffer (`u` to undo)
+- `:occur <pattern>` / `:grep <pattern>`: open an interactive list of matching lines (`Enter` jumps to line)
 - `Ctrl+a/e/b/f/n/p/k/u/w/y`: Emacs shortcuts in Insert mode
 - `Alt+x` or `Ctrl+w x`: `M-x` command palette
 - `:w`, `:wa`/`:wall`, `:e <file>`, `:q`, `:q!`, `:wq`, `:qa`, `:qa!`, `:wqa`: file and quit commands
