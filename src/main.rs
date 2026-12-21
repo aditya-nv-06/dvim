@@ -16,7 +16,6 @@ mod toolbox;
 mod tree;
 mod view;
 
-
 use editor::Editor;
 use std::env;
 use std::path::PathBuf;

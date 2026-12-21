@@ -280,8 +280,8 @@ impl Editor {
                         .iter()
                         .collect::<String>(),
                 );
-                for row in start_row + 1..end_row {
-                    parts.push(buf.lines[row].clone());
+                for line in &buf.lines[start_row + 1..end_row] {
+                    parts.push(line.clone());
                 }
                 let last = buf.char_vec(end_row);
                 parts.push(
@@ -532,33 +532,26 @@ impl Editor {
         if start_row > end {
             return;
         }
-        let all_commented = (start_row..=end)
-            .filter(|&r| !buf.lines[r].trim().is_empty())
-            .all(|r| buf.lines[r].trim_start().starts_with(prefix));
+        let all_commented = buf.lines[start_row..=end]
+            .iter()
+            .filter(|line| !line.trim().is_empty())
+            .all(|line| line.trim_start().starts_with(prefix));
 
         buf.save_undo(cur_row, cur_col);
-        for r in start_row..=end {
-            if buf.lines[r].trim().is_empty() {
+        for line in &mut buf.lines[start_row..=end] {
+            if line.trim().is_empty() {
                 continue;
             }
+            let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
+            let rest = line.trim_start();
             if all_commented {
-                let indent: String = buf.lines[r]
-                    .chars()
-                    .take_while(|c| c.is_whitespace())
-                    .collect();
-                let rest = buf.lines[r].trim_start();
                 let stripped = rest
                     .strip_prefix(&format!("{prefix} "))
                     .or_else(|| rest.strip_prefix(prefix))
                     .unwrap_or(rest);
-                buf.lines[r] = format!("{indent}{stripped}");
+                *line = format!("{indent}{stripped}");
             } else {
-                let indent: String = buf.lines[r]
-                    .chars()
-                    .take_while(|c| c.is_whitespace())
-                    .collect();
-                let rest = buf.lines[r].trim_start();
-                buf.lines[r] = format!("{indent}{prefix} {rest}");
+                *line = format!("{indent}{prefix} {rest}");
             }
         }
         buf.dirty = true;
