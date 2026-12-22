@@ -44,9 +44,7 @@ impl PluginInfo {
     pub(crate) fn compatibility(&self) -> &'static str {
         match self.kind {
             PluginKind::Dvim => "Detected as Dvim; Enter runs the plugin subprocess",
-            PluginKind::Neovim => {
-                "Detected as Neovim; Enter checks its load; editor UI stays in Neovim"
-            }
+            PluginKind::Neovim => "Neovim-only plugin; keymaps work in Neovim, not in Dvim",
             PluginKind::Emacs => {
                 "Detected as Emacs; Enter checks its load; interactive UI stays in Emacs"
             }

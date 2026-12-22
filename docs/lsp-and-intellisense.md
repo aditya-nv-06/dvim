@@ -1,6 +1,6 @@
 # LSP & IntelliSense
 
-Dvim includes built-in Tree-sitter highlighting for 14 languages and non-blocking LSP support for Core, AI/ML, and DevOps tooling.
+Dvim includes built-in Tree-sitter highlighting for Rust, Python, JavaScript, TypeScript/TSX, Go, C/C++, HTML, JSON, YAML, TOML, and shell scripts. It also recognizes common C++ source/header suffixes, Makefiles, PKGBUILD files, and Dockerfiles. Other languages can receive semantic highlighting from a configured LSP server.
 
 ## IntelliSense Controls
 

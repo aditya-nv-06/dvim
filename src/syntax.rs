@@ -176,22 +176,38 @@ fn configuration(
 }
 
 pub(crate) fn styles(path: &Path, lines: &[String]) -> Option<Vec<Vec<Style>>> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    let config = match extension.as_str() {
-        "rs" => RUST.as_ref(),
-        "py" | "pyi" => PYTHON.as_ref(),
-        "js" | "jsx" | "mjs" | "cjs" => JAVASCRIPT.as_ref(),
-        "ts" => TYPESCRIPT.as_ref(),
-        "tsx" => TSX.as_ref(),
-        "go" => GO.as_ref(),
-        "c" | "h" => C.as_ref(),
-        "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => CPP.as_ref(),
-        "html" | "htm" => HTML.as_ref(),
-        "yaml" | "yml" => YAML.as_ref(),
-        "toml" => TOML.as_ref(),
-        "sh" | "bash" | "zsh" => BASH.as_ref(),
-        "json" | "jsonc" => JSON.as_ref(),
-        _ => return None,
+    let raw_extension = path.extension().and_then(|extension| extension.to_str());
+    let extension = raw_extension.map(str::to_ascii_lowercase);
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let config = if matches!(
+        file_name,
+        "Makefile" | "makefile" | "GNUmakefile" | "PKGBUILD"
+    ) || file_name.eq_ignore_ascii_case("Dockerfile")
+    {
+        BASH.as_ref()
+    } else if raw_extension == Some("C") {
+        CPP.as_ref()
+    } else {
+        match extension.as_deref()? {
+            "rs" => RUST.as_ref(),
+            "py" | "pyi" => PYTHON.as_ref(),
+            "js" | "jsx" | "mjs" | "cjs" => JAVASCRIPT.as_ref(),
+            "ts" => TYPESCRIPT.as_ref(),
+            "tsx" => TSX.as_ref(),
+            "go" => GO.as_ref(),
+            "c" => C.as_ref(),
+            "cc" | "cp" | "cpp" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "h++" | "h" | "ipp"
+            | "inl" | "tpp" | "ixx" => CPP.as_ref(),
+            "html" | "htm" => HTML.as_ref(),
+            "yaml" | "yml" => YAML.as_ref(),
+            "toml" => TOML.as_ref(),
+            "sh" | "bash" | "zsh" => BASH.as_ref(),
+            "json" | "jsonc" => JSON.as_ref(),
+            _ => return None,
+        }
     };
     let config = config.as_ref()?;
     let source = lines.join("\n");
