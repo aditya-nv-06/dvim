@@ -682,6 +682,113 @@ pub(super) fn draw_keymaps(
     frame.render_widget(panel, area);
 }
 
+pub(super) fn draw_ai_chat(frame: &mut Frame<'_>, chat: &crate::ai::AiChatState, theme: &Theme) {
+    let area = centered_rect(96, 90, frame.area());
+    let mut lines = Vec::new();
+    for message in &chat.messages {
+        let color = if message.role == "You" {
+            theme.accent
+        } else {
+            theme.success
+        };
+        lines.push(Line::from(Span::styled(
+            format!("{}:", message.role),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
+        )));
+        lines.extend(message.text.lines().map(|line| Line::from(line.to_owned())));
+        lines.push(Line::from(""));
+    }
+    let height = area.height.saturating_sub(5) as usize;
+    if lines.len() > height {
+        lines.drain(0..lines.len() - height);
+    }
+    let mut panel_lines = lines;
+    panel_lines.push(Line::from(Span::styled(
+        format!(" {}", chat.status),
+        Style::default().fg(theme.warning),
+    )));
+    panel_lines.push(Line::from(vec![
+        Span::styled(
+            "> ",
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(&chat.input, Style::default().fg(theme.fg)),
+    ]));
+    let provider_line = format!(
+        " {} · {} · Tab/←→ provider · A auth · Enter send · a apply code · Esc close ",
+        chat.provider.name(),
+        if chat.provider.available() {
+            "CLI ready"
+        } else {
+            "CLI missing"
+        }
+    );
+    let panel = Paragraph::new(panel_lines)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(provider_line)
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(theme.border_active))
+                .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
+        );
+    frame.render_widget(Clear, area);
+    frame.render_widget(panel, area);
+}
+
+pub(super) fn draw_ai_auth(frame: &mut Frame<'_>, selected: usize, status: &str, theme: &Theme) {
+    let providers = crate::ai::AiProvider::ALL;
+    let mut lines = vec![Line::from(Span::styled(
+        "Login runs each provider's own browser/OAuth flow. Dvim does not store provider credentials.",
+        Style::default().fg(theme.info),
+    ))];
+    for (index, provider) in providers.iter().enumerate() {
+        let marker = if index == selected { "▸" } else { " " };
+        let availability = if provider.available() {
+            "CLI ready · Enter to start its web sign-in".to_owned()
+        } else {
+            "CLI missing · install provider CLI first".to_owned()
+        };
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!(" {marker} {:<20} ", provider.name()),
+                Style::default()
+                    .fg(if index == selected {
+                        theme.fg
+                    } else {
+                        theme.muted
+                    })
+                    .add_modifier(if index == selected {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
+            ),
+            Span::styled(availability, Style::default().fg(theme.info)),
+        ]));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        status,
+        Style::default().fg(theme.warning),
+    )));
+    lines.push(Line::from(
+        "Enter / l starts web sign-in · j/k select · Esc return",
+    ));
+    let area = centered_rect(82, 60, frame.area());
+    let panel = Paragraph::new(lines).block(
+        Block::default()
+            .title(" AI Provider Authentication ")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(theme.border_active))
+            .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
+    );
+    frame.render_widget(Clear, area);
+    frame.render_widget(panel, area);
+}
+
 pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
     let lines = [
         "WINDOWS, PANES, TABS & BUFFERS",
@@ -726,6 +833,7 @@ pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
         "  :plugins / :nvim / :emacs   Dvim, Neovim & Emacs plugin manager",
         "  :profile save/use/off       Save and switch plugin sets; U updates selected plugin",
         "  :map x <command> / :unmap x Customize a Normal-mode key (persisted)",
+        "  :ai / :ai auth    AI chat and provider web login (Codex, Copilot, Claude, OpenCode)",
         "  :w / :wa / :wq   Save / save all / save & quit (:q, :qa!)",
         "  :gs / :G         Interactive Git UI (stage, diff, commit)  :gd  Git diff",
         "",

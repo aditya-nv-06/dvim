@@ -7,6 +7,7 @@ use ratatui::Terminal as RatatuiTerminal;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::process::Command;
+use std::process::ExitStatus;
 
 pub(crate) struct Terminal {
     saved_settings: String,
@@ -52,6 +53,29 @@ impl Terminal {
             io: tty,
             ui,
         })
+    }
+
+    pub(crate) fn run_external(&mut self, program: &str, args: &[&str]) -> io::Result<ExitStatus> {
+        execute!(self.io, LeaveAlternateScreen)?;
+        let _ = Command::new("stty")
+            .arg(&self.saved_settings)
+            .stdin(self.io.try_clone()?)
+            .status();
+        let result = Command::new(program).args(args).status();
+        let restore = (|| -> io::Result<()> {
+            let status = Command::new("stty")
+                .args(["raw", "-echo", "min", "0", "time", "1"])
+                .stdin(self.io.try_clone()?)
+                .status()?;
+            if !status.success() {
+                return Err(io::Error::other("could not restore raw terminal mode"));
+            }
+            execute!(self.io, EnterAlternateScreen)?;
+            self.ui.clear()?;
+            Ok(())
+        })();
+        restore?;
+        result
     }
 }
 

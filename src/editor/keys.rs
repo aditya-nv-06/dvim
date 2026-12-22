@@ -122,6 +122,49 @@ impl Editor {
             Overlay::LspHealth | Overlay::Keymaps => {
                 keep = false;
             }
+            Overlay::AiChat => match key {
+                Key::Tab | Key::Right => self.ai_chat.cycle_provider(1),
+                Key::BackTab | Key::Left => self.ai_chat.cycle_provider(-1),
+                Key::Enter => {
+                    if !self.ai_chat.input.trim().is_empty() {
+                        self.send_ai_prompt();
+                    }
+                }
+                Key::Backspace => {
+                    self.ai_chat.input.pop();
+                }
+                Key::Char('a') if self.ai_chat.input.is_empty() => self.apply_ai_proposal(),
+                Key::Char('A') if self.ai_chat.input.is_empty() => {
+                    self.open_ai_auth();
+                    keep = false;
+                }
+                Key::Escape | Key::Ctrl('c') => keep = false,
+                Key::Char(ch) => self.ai_chat.input.push(ch),
+                _ => {}
+            },
+            Overlay::AiAuth { selected } => {
+                let providers = crate::ai::AiProvider::ALL;
+                match key {
+                    Key::Char('j') | Key::Down => {
+                        *selected = (*selected + 1).min(providers.len().saturating_sub(1));
+                    }
+                    Key::Char('k') | Key::Up => *selected = selected.saturating_sub(1),
+                    Key::Enter | Key::Char('l') => {
+                        if let Some(provider) = providers.get(*selected) {
+                            if provider.available() {
+                                self.pending_ai_login = Some(*provider);
+                                self.ai_chat.status =
+                                    format!("Starting {} web sign-in…", provider.name());
+                            } else {
+                                self.ai_chat.status =
+                                    format!("{} CLI is not installed", provider.name());
+                            }
+                        }
+                    }
+                    Key::Escape | Key::Char('q') | Key::Ctrl('c') => keep = false,
+                    _ => {}
+                }
+            }
             Overlay::Picker(picker) => {
                 let results = picker.results();
                 match key {
@@ -621,6 +664,8 @@ impl Editor {
             Key::Char('e') => self.open_extensions_overlay(),
             Key::Char('T') => self.open_theme_picker(),
             Key::Char('K') => self.open_keymaps(),
+            Key::Char('a') => self.open_ai_chat(),
+            Key::Char('A') => self.open_ai_auth(),
             Key::Char('p') => {
                 self.begin_prompt(":");
                 self.command = "profile ".to_owned();

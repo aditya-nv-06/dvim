@@ -190,6 +190,10 @@ pub(crate) fn draw(frame: &mut Frame<'_>, editor: &mut Editor) {
                 );
             }
             Overlay::Keymaps => overlays::draw_keymaps(frame, &editor.custom_keymaps, &theme),
+            Overlay::AiChat => overlays::draw_ai_chat(frame, &editor.ai_chat, &theme),
+            Overlay::AiAuth { selected } => {
+                overlays::draw_ai_auth(frame, *selected, &editor.ai_chat.status, &theme)
+            }
             Overlay::Help => overlays::draw_help(frame, &theme),
         }
     }

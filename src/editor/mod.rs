@@ -88,6 +88,10 @@ pub(crate) enum Overlay {
     Toolbox,
     LspHealth,
     Keymaps,
+    AiChat,
+    AiAuth {
+        selected: usize,
+    },
     Help,
 }
 
@@ -120,6 +124,8 @@ pub(crate) struct Editor {
     pub(crate) overlay: Option<Overlay>,
     pub(crate) completion_pending: Option<(usize, usize, bool)>,
     pub(crate) custom_keymaps: std::collections::BTreeMap<char, String>,
+    pub(crate) ai_chat: crate::ai::AiChatState,
+    pub(crate) pending_ai_login: Option<crate::ai::AiProvider>,
 }
 
 impl Editor {
@@ -161,6 +167,8 @@ impl Editor {
             overlay: None,
             completion_pending: None,
             custom_keymaps: crate::user_state::load_keymaps(),
+            ai_chat: crate::ai::AiChatState::default(),
+            pending_ai_login: None,
         };
         if let Some(path) = path {
             editor.open_file(&path);
@@ -175,7 +183,25 @@ impl Editor {
             if let Some(key) = read_key(&mut terminal.io)? {
                 self.handle_key(key);
             }
+            if let Some(provider) = self.pending_ai_login.take() {
+                let (program, args) = crate::ai::login_command(provider);
+                self.ai_chat.status = format!("Opening {} web sign-in…", provider.name());
+                match terminal.run_external(program, args) {
+                    Ok(status) if status.success() => {
+                        self.ai_chat.status = format!("{} sign-in completed", provider.name());
+                    }
+                    Ok(status) => {
+                        self.ai_chat.status =
+                            format!("{} login exited with {status}", provider.name());
+                    }
+                    Err(error) => {
+                        self.ai_chat.status = format!("{} login: {error}", provider.name())
+                    }
+                }
+                self.message = self.ai_chat.status.clone();
+            }
             self.poll_all_lsp();
+            self.ai_chat.poll();
             self.poll_toolbox();
             self.poll_jobs();
         }
@@ -288,6 +314,74 @@ impl Editor {
     pub(crate) fn open_keymaps(&mut self) {
         self.dashboard = false;
         self.overlay = Some(Overlay::Keymaps);
+    }
+
+    pub(crate) fn open_ai_chat(&mut self) {
+        self.dashboard = false;
+        self.overlay = Some(Overlay::AiChat);
+    }
+
+    pub(crate) fn open_ai_auth(&mut self) {
+        self.dashboard = false;
+        self.overlay = Some(Overlay::AiAuth { selected: 0 });
+    }
+
+    pub(crate) fn send_ai_prompt(&mut self) {
+        let Some(buffer) = self.buffer(self.active_buffer_id()) else {
+            return;
+        };
+        let context = (!buffer.readonly).then(|| {
+            (
+                buffer.id,
+                buffer
+                    .path
+                    .as_ref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| buffer.title.clone()),
+                buffer.lines.join("\n"),
+            )
+        });
+        let cwd = std::env::current_dir().ok();
+        let input = self.ai_chat.input.clone();
+        let buffer_context = context
+            .as_ref()
+            .map(|(id, path, text)| (*id, path.as_str(), text.as_str()));
+        self.ai_chat.submit(&input, cwd.as_deref(), buffer_context);
+    }
+
+    pub(crate) fn apply_ai_proposal(&mut self) {
+        let (Some(buffer_id), Some(content)) = (
+            self.ai_chat.target_buffer,
+            self.ai_chat.proposed_file.clone(),
+        ) else {
+            self.ai_chat.status = "No complete file proposal is available".to_owned();
+            return;
+        };
+        let (row, col) = self
+            .buffers
+            .iter()
+            .find(|buffer| buffer.id == buffer_id)
+            .map(|_| (self.active_win().row, self.active_win().col))
+            .unwrap_or((0, 0));
+        let Some(buffer) = self.buffer_mut(buffer_id) else {
+            self.ai_chat.status = "The target buffer was closed".to_owned();
+            return;
+        };
+        if buffer.readonly {
+            self.ai_chat.status = "The target buffer is read-only".to_owned();
+            return;
+        }
+        buffer.save_undo(row, col);
+        buffer.lines = crate::buffer::split_lines_posix(&content);
+        buffer.dirty = true;
+        let changed = buffer.id;
+        let _ = self
+            .buffer_mut(changed)
+            .and_then(|buffer| buffer.lsp.as_mut().map(|lsp| lsp.sync(&buffer.lines).ok()));
+        self.ai_chat.proposed_file = None;
+        self.ai_chat.status = "Applied AI code block to buffer · u to undo · :w to save".to_owned();
+        self.message = self.ai_chat.status.clone();
+        self.clamp_active();
     }
 
     pub(crate) fn open_theme_picker(&mut self) {

@@ -203,6 +203,8 @@ impl Editor {
                     .unwrap_or_else(|| "No LSP server is active for this buffer".to_owned());
             }
             "lsp health" => self.open_lsp_health(),
+            "ai" | "chat" => self.open_ai_chat(),
+            "ai auth" | "ai login" => self.open_ai_auth(),
             "lsp" => {
                 let buf_id = self.active_buffer_id();
                 if self.active_path().is_some() {
@@ -371,6 +373,12 @@ impl Editor {
                         Err(error) => format!("Plugin update check: {error}"),
                     }
                 };
+            }
+            _ if command.starts_with("ai ask ") => {
+                self.open_ai_chat();
+                self.ai_chat.input = command[7..].to_owned();
+                self.send_ai_prompt();
+                self.overlay = Some(Overlay::AiChat);
             }
             _ if command.starts_with("map ") => {
                 let mut parts = command[4..].trim().splitn(2, char::is_whitespace);

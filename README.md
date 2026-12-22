@@ -8,6 +8,7 @@ A fast, modular Rust terminal editor blending **Vim modal editing** with **Emacs
 - **Interactive IntelliSense & LSP Manager**: non-blocking LSP client with as-you-type completion (LSP + buffer-word fallback), hover docs (`K`), jumpable diagnostics (`:diag`), code actions (`:actions`), inlay hints (`:inlay`), semantic tokens, and `:toolbox` to install/manage Core, AI/ML, and DevOps language servers.
 - **Built-in Productivity**: Telescope-style `Ctrl+p` fuzzy finder with live preview, `Ctrl+b` collapsible file tree, two-pane directory browser, interactive Git UI (`:gs`), crease-style code folding (`za`/`zM`/`zR`), autopairs, `gcc`/`gc` comments, `#RRGGBB` hex colorizer, and 6 live-preview themes (`:themes`).
 - **Background Jobs & Plugins**: run shell commands (`:!cmd`) or background servers (`:bg cmd`) with a live statusline indicator (`:jobs`), plus install/run Dvim, Neovim, and Emacs plugins (`:plugins`).
+- **AI Chat**: chat with installed Codex, GitHub Copilot CLI, Claude Code, or OpenCode; use each provider's web login and review complete-file proposals before applying them to a buffer.
 
 ## Install & Run
 
@@ -52,6 +53,7 @@ Full guides live in [`docs/`](docs/README.md):
 | LSP health / project setup | `:lsp health` · `:project setup` |
 | Recent files / plugin profiles | Dashboard `1`–`5` · `:profile save/use/off` |
 | Keybinding editor | `:keymaps` · `:map x <command>` · `:unmap x` |
+| AI chat / sign-in | `:ai` · `:ai auth` |
 | Interactive Git UI | `:gs` / `:G` |
 | Background server / Jobs | `:bg <cmd>` · `:jobs` |
 | Save / Save all / Quit | `:w` · `:wa` · `:q` / `:wq` |

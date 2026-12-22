@@ -126,6 +126,12 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
             theme.mode_visual,
             theme,
         ),
+        dashboard_action(
+            "a",
+            "AI chat · Codex · Copilot · Claude · OpenCode",
+            theme.info,
+            theme,
+        ),
         dashboard_action("e", "Plugins (Dvim · Neovim · Emacs)", theme.hint, theme),
         dashboard_action(
             "T",
@@ -230,9 +236,9 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
 
     // Show live feedback message on the dashboard (e.g. "Not a Git repository") or the hint bar.
     let footer_default = if compact {
-        " 1–5 recent · r LSP health · Ctrl-p find · b browse · : cmd "
+        " a AI chat · A auth · 1–5 recent · r LSP health · Ctrl-p find · : cmd "
     } else {
-        " 1–5 recent · r LSP health · K keymaps · p profiles · Ctrl-p find · e plugins · : cmd "
+        " a AI chat · A auth · 1–5 recent · r LSP health · K keymaps · p profiles · : cmd "
     };
     let is_notice = !editor.message.is_empty() && !editor.message.starts_with("NORMAL:");
     let (footer_text, footer_style) = if is_notice {
