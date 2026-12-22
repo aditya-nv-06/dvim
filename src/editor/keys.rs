@@ -215,7 +215,12 @@ impl Editor {
                             self.api_tester.response_scroll =
                                 self.api_tester.response_scroll.saturating_sub(8);
                         }
-                        Key::PageDown => self.api_tester.response_scroll += 8,
+                        Key::PageDown => {
+                            self.api_tester.response_scroll =
+                                self.api_tester.response_scroll.saturating_add(8)
+                        }
+                        Key::Home => self.api_tester.response_scroll = 0,
+                        Key::End => self.api_tester.response_scroll = usize::MAX,
                         Key::Escape | Key::Char('q') | Key::Ctrl('c') => keep = false,
                         _ => {}
                     }

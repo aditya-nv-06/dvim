@@ -683,7 +683,7 @@ pub(super) fn draw_keymaps(
 }
 
 pub(super) fn draw_ai_chat(frame: &mut Frame<'_>, chat: &crate::ai::AiChatState, theme: &Theme) {
-    let area = centered_rect(96, 90, frame.area());
+    let area = centered_rect(98, 94, frame.area());
     let mut lines = Vec::new();
     for message in &chat.messages {
         let color = if message.role == "You" {
@@ -821,7 +821,7 @@ pub(super) fn draw_api_tester(
         Style::default().fg(theme.muted),
     )));
     request_lines.push(Line::from(Span::styled(
-        "Body: type \\n for a line break; 5 MiB request/response limit",
+        "Body: use \\n for a line break · 5 MiB transfer limit",
         Style::default().fg(theme.muted),
     )));
     if tester.editing {
@@ -835,7 +835,8 @@ pub(super) fn draw_api_tester(
         format!("SAVED REQUESTS · {}", tester.saved.len()),
         Style::default().fg(theme.info).add_modifier(Modifier::BOLD),
     )));
-    for (index, request) in tester.saved.iter().enumerate().take(8) {
+    let saved_start = tester.selected_request.saturating_sub(3);
+    for (index, request) in tester.saved.iter().enumerate().skip(saved_start).take(7) {
         let marker = if index == tester.selected_request {
             "▸"
         } else {
@@ -850,7 +851,7 @@ pub(super) fn draw_api_tester(
         .wrap(Wrap { trim: false })
         .block(
             Block::default()
-                .title(" Request · j/k field · e edit · m method · s save · r send ")
+                .title(" REQUEST  ·  j/k move  ·  e edit  ·  m method  ·  s save  ·  r send ")
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(theme.border_active))
                 .style(Style::default().bg(theme.surface).fg(theme.fg)),
@@ -858,7 +859,7 @@ pub(super) fn draw_api_tester(
     let response_lines = if let Some(response) = &tester.response {
         let mut lines = vec![Line::from(Span::styled(
             format!(
-                "HTTP {} · {} ms · {} bytes · {}",
+                "Status {}   ·   {} ms   ·   {} bytes   ·   {}",
                 response.status,
                 response.elapsed,
                 response.size,
@@ -878,7 +879,7 @@ pub(super) fn draw_api_tester(
         ))];
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
-            "RESPONSE HEADERS",
+            "── RESPONSE HEADERS ──",
             Style::default().fg(theme.info),
         )));
         lines.extend(
@@ -889,7 +890,7 @@ pub(super) fn draw_api_tester(
         );
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
-            "RESPONSE BODY",
+            "── RESPONSE BODY ──",
             Style::default().fg(theme.info),
         )));
         lines.extend(
@@ -901,34 +902,41 @@ pub(super) fn draw_api_tester(
         lines
     } else {
         vec![Line::from(Span::styled(
-            "No response yet. Enter a URL, then press r.",
+            "No response yet. Set an address and press r to send the request.",
             Style::default().fg(theme.muted),
         ))]
     };
-    let visible = columns[1].height.saturating_sub(2) as usize;
-    let start = tester
+    let inner_width = columns[1].width.saturating_sub(2).max(1) as usize;
+    let visible_height = columns[1].height.saturating_sub(2) as usize;
+    let content_height = response_lines
+        .iter()
+        .map(|line| line.width().max(1).div_ceil(inner_width))
+        .sum::<usize>();
+    let max_scroll = content_height.saturating_sub(visible_height);
+    let scroll = tester
         .response_scroll
-        .min(response_lines.len().saturating_sub(visible));
-    let response = Paragraph::new(
-        response_lines
-            .into_iter()
-            .skip(start)
-            .take(visible)
-            .collect::<Vec<_>>(),
-    )
-    .wrap(Wrap { trim: false })
-    .block(
-        Block::default()
-            .title(" Response · PageUp/PageDown scroll · f redirects · v TLS verify ")
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme.border))
-            .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
-    );
+        .min(max_scroll)
+        .min(u16::MAX as usize) as u16;
+    let response = Paragraph::new(response_lines)
+        .scroll((scroll, 0))
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(
+                    " RESPONSE  ·  PageUp/Down scroll  ·  Home/End jump  ·  f redirects  ·  v TLS ",
+                )
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(theme.border))
+                .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
+        );
     frame.render_widget(Clear, area);
     frame.render_widget(left, columns[0]);
     frame.render_widget(response, columns[1]);
-    let footer = Paragraph::new(format!(" {} · [/] saved · n new · q close ", tester.status))
-        .style(Style::default().fg(theme.accent_fg).bg(theme.accent));
+    let footer = Paragraph::new(format!(
+        " {}   |   [ / ] saved requests   n new   q close ",
+        tester.status
+    ))
+    .style(Style::default().fg(theme.accent_fg).bg(theme.accent));
     let footer_area = Rect::new(
         area.x,
         area.y + area.height.saturating_sub(1),

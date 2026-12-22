@@ -561,10 +561,10 @@ fn save_requests(requests: &[ApiRequest]) -> io::Result<()> {
 
 pub(crate) fn request_field_lines(request: &ApiRequest) -> [String; 6] {
     [
-        format!("Name    {}", request.name),
-        format!("URL     {}", request.url),
+        format!("Name       {}", request.name),
+        format!("Address    {}", request.url),
         format!(
-            "Headers {}",
+            "Headers    {}",
             if request.headers.is_empty() {
                 "(none)"
             } else {
@@ -572,16 +572,16 @@ pub(crate) fn request_field_lines(request: &ApiRequest) -> [String; 6] {
             }
         ),
         format!(
-            "Body    {}",
+            "Body       {}",
             if request.body.is_empty() {
                 "(empty)"
             } else {
                 &request.body
             }
         ),
-        format!("Timeout {}s", request.timeout_secs),
+        format!("Timeout    {} seconds", request.timeout_secs),
         format!(
-            "Method  {} · redirects {} · TLS verify {}",
+            "Method     {} · redirects {} · TLS {}",
             request.method,
             if request.follow_redirects {
                 "on"
