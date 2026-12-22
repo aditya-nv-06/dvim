@@ -118,6 +118,7 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
     let mut action_lines = vec![
         Line::from(""),
         dashboard_action("Ctrl-p", "Find file with live preview", theme.accent, theme),
+        dashboard_action("x", "API request tester", theme.success, theme),
         dashboard_action("b", "Browse directory (two-pane)", theme.success, theme),
         dashboard_action("g", git_label, git_color, theme),
         dashboard_action(

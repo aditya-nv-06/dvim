@@ -92,6 +92,7 @@ pub(crate) enum Overlay {
     AiAuth {
         selected: usize,
     },
+    ApiTester,
     Help,
 }
 
@@ -126,6 +127,7 @@ pub(crate) struct Editor {
     pub(crate) custom_keymaps: std::collections::BTreeMap<char, String>,
     pub(crate) ai_chat: crate::ai::AiChatState,
     pub(crate) pending_ai_login: Option<crate::ai::AiProvider>,
+    pub(crate) api_tester: crate::api::ApiTester,
 }
 
 impl Editor {
@@ -169,6 +171,7 @@ impl Editor {
             custom_keymaps: crate::user_state::load_keymaps(),
             ai_chat: crate::ai::AiChatState::default(),
             pending_ai_login: None,
+            api_tester: crate::api::ApiTester::default(),
         };
         if let Some(path) = path {
             editor.open_file(&path);
@@ -202,6 +205,7 @@ impl Editor {
             }
             self.poll_all_lsp();
             self.ai_chat.poll();
+            self.api_tester.poll();
             self.poll_toolbox();
             self.poll_jobs();
         }
@@ -324,6 +328,11 @@ impl Editor {
     pub(crate) fn open_ai_auth(&mut self) {
         self.dashboard = false;
         self.overlay = Some(Overlay::AiAuth { selected: 0 });
+    }
+
+    pub(crate) fn open_api_tester(&mut self) {
+        self.dashboard = false;
+        self.overlay = Some(Overlay::ApiTester);
     }
 
     pub(crate) fn send_ai_prompt(&mut self) {

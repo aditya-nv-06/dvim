@@ -31,6 +31,13 @@
 
 ## File Navigation & Sidebars
 
+## API Tester
+
+- Open with `:api`, `:apitest`, `:request`, or `x` on the dashboard.
+- `j`/`k` or `Tab`/`Shift+Tab` selects request fields; `e` edits the selected field; `m` cycles common HTTP methods; `r`/`Enter` sends.
+- `s` saves or updates by request name, `n` creates a new request, `[`/`]` loads saved requests, `f` toggles redirects, and `v` toggles TLS verification. `PageUp`/`PageDown` scroll the response.
+- See [API Tester](api-tester.md) for request syntax and limits.
+
 - `Ctrl+p` / `:find` / `Ctrl+x f`: Telescope-style fuzzy file finder with live syntax-highlighted preview (`Enter` open, `Ctrl+v` vsplit, `Ctrl+s` split)
 - `Ctrl+b` / `:NvimTreeToggle` / `:tree`: toggle left-hand file tree sidebar (`Ctrl+w e` / `:NvimTreeFocus` to focus)
   - Tree keys: `j`/`k` move, `Enter`/`l` expand or open, `h`/`Backspace` collapse/parent, `r` refresh, `q`/`Ctrl+b` close

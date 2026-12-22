@@ -1,4 +1,5 @@
 mod ai;
+mod api;
 mod buffer;
 mod clipboard;
 mod editor;

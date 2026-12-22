@@ -205,6 +205,7 @@ impl Editor {
             "lsp health" => self.open_lsp_health(),
             "ai" | "chat" => self.open_ai_chat(),
             "ai auth" | "ai login" => self.open_ai_auth(),
+            "api" | "apitest" | "request" => self.open_api_tester(),
             "lsp" => {
                 let buf_id = self.active_buffer_id();
                 if self.active_path().is_some() {

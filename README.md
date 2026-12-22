@@ -9,6 +9,7 @@ A fast, modular Rust terminal editor blending **Vim modal editing** with **Emacs
 - **Built-in Productivity**: Telescope-style `Ctrl+p` fuzzy finder with live preview, `Ctrl+b` collapsible file tree, two-pane directory browser, interactive Git UI (`:gs`), crease-style code folding (`za`/`zM`/`zR`), autopairs, `gcc`/`gc` comments, `#RRGGBB` hex colorizer, and 6 live-preview themes (`:themes`).
 - **Background Jobs & Plugins**: run shell commands (`:!cmd`) or background servers (`:bg cmd`) with a live statusline indicator (`:jobs`), plus install/run Dvim, Neovim, and Emacs plugins (`:plugins`).
 - **AI Chat**: chat with installed Codex, GitHub Copilot CLI, Claude Code, or OpenCode; use each provider's web login and review complete-file proposals before applying them to a buffer.
+- **API Tester**: build and save HTTP requests, inspect responses, and use environment placeholders with timeout, redirect, TLS, and size controls (`:api` or dashboard `x`).
 
 ## Install & Run
 
@@ -38,6 +39,7 @@ Full guides live in [`docs/`](docs/README.md):
 - [Keybindings & Navigation](docs/keybindings.md)
 - [LSP & IntelliSense](docs/lsp-and-intellisense.md)
 - [Plugins, Git & Background Jobs](docs/plugins-and-jobs.md)
+- [API Tester](docs/api-tester.md)
 - [Architecture & Development](docs/architecture.md)
 
 ## Quick Cheatsheet
@@ -54,6 +56,7 @@ Full guides live in [`docs/`](docs/README.md):
 | Recent files / plugin profiles | Dashboard `1`–`5` · `:profile save/use/off` |
 | Keybinding editor | `:keymaps` · `:map x <command>` · `:unmap x` |
 | AI chat / sign-in | `:ai` · `:ai auth` |
+| API request builder | `:api` · dashboard `x` |
 | Interactive Git UI | `:gs` / `:G` |
 | Background server / Jobs | `:bg <cmd>` · `:jobs` |
 | Save / Save all / Quit | `:w` · `:wa` · `:q` / `:wq` |

@@ -194,6 +194,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, editor: &mut Editor) {
             Overlay::AiAuth { selected } => {
                 overlays::draw_ai_auth(frame, *selected, &editor.ai_chat.status, &theme)
             }
+            Overlay::ApiTester => overlays::draw_api_tester(frame, &editor.api_tester, &theme),
             Overlay::Help => overlays::draw_help(frame, &theme),
         }
     }

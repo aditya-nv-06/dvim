@@ -165,6 +165,62 @@ impl Editor {
                     _ => {}
                 }
             }
+            Overlay::ApiTester => {
+                if self.api_tester.editing {
+                    match key {
+                        Key::Enter => self.api_tester.commit_edit(),
+                        Key::Escape => {
+                            self.api_tester.editing = false;
+                            self.api_tester.status = "Field edit cancelled".to_owned();
+                        }
+                        Key::Backspace => {
+                            self.api_tester.edit_value.pop();
+                        }
+                        Key::Char(ch) if !ch.is_control() => self.api_tester.edit_value.push(ch),
+                        _ => {}
+                    }
+                } else {
+                    match key {
+                        Key::Char('j') | Key::Down => self.api_tester.cycle_field(1),
+                        Key::Char('k') | Key::Up => self.api_tester.cycle_field(-1),
+                        Key::Tab | Key::Right => self.api_tester.cycle_field(1),
+                        Key::BackTab | Key::Left => self.api_tester.cycle_field(-1),
+                        Key::Char('e') => self.api_tester.edit_selected(),
+                        Key::Char('m') => self.api_tester.cycle_method(),
+                        Key::Char('r') | Key::Enter => self.api_tester.send(),
+                        Key::Char('s') => self.api_tester.save(),
+                        Key::Char('n') => self.api_tester.new_request(),
+                        Key::Char('f') => {
+                            self.api_tester.request.follow_redirects =
+                                !self.api_tester.request.follow_redirects;
+                        }
+                        Key::Char('v') => {
+                            self.api_tester.request.verify_tls =
+                                !self.api_tester.request.verify_tls;
+                        }
+                        Key::Char(']') => {
+                            if !self.api_tester.saved.is_empty() {
+                                self.api_tester.selected_request =
+                                    (self.api_tester.selected_request + 1)
+                                        .min(self.api_tester.saved.len() - 1);
+                                self.api_tester.load_selected();
+                            }
+                        }
+                        Key::Char('[') => {
+                            self.api_tester.selected_request =
+                                self.api_tester.selected_request.saturating_sub(1);
+                            self.api_tester.load_selected();
+                        }
+                        Key::PageUp => {
+                            self.api_tester.response_scroll =
+                                self.api_tester.response_scroll.saturating_sub(8);
+                        }
+                        Key::PageDown => self.api_tester.response_scroll += 8,
+                        Key::Escape | Key::Char('q') | Key::Ctrl('c') => keep = false,
+                        _ => {}
+                    }
+                }
+            }
             Overlay::Picker(picker) => {
                 let results = picker.results();
                 match key {
@@ -666,6 +722,7 @@ impl Editor {
             Key::Char('K') => self.open_keymaps(),
             Key::Char('a') => self.open_ai_chat(),
             Key::Char('A') => self.open_ai_auth(),
+            Key::Char('x') => self.open_api_tester(),
             Key::Char('p') => {
                 self.begin_prompt(":");
                 self.command = "profile ".to_owned();

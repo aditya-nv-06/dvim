@@ -789,6 +789,155 @@ pub(super) fn draw_ai_auth(frame: &mut Frame<'_>, selected: usize, status: &str,
     frame.render_widget(panel, area);
 }
 
+pub(super) fn draw_api_tester(
+    frame: &mut Frame<'_>,
+    tester: &crate::api::ApiTester,
+    theme: &Theme,
+) {
+    let area = centered_rect(96, 90, frame.area());
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(47), Constraint::Percentage(53)])
+        .split(area);
+    let fields = crate::api::request_field_lines(&tester.request);
+    let mut request_lines: Vec<Line<'_>> = fields
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            let style = if index == tester.selected_field {
+                Style::default()
+                    .fg(theme.accent_fg)
+                    .bg(theme.accent)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.fg)
+            };
+            Line::from(Span::styled(value.clone(), style))
+        })
+        .collect();
+    request_lines.push(Line::from(""));
+    request_lines.push(Line::from(Span::styled(
+        "Headers: Name: value\\nName2: value · {{ENV_VAR}} supported",
+        Style::default().fg(theme.muted),
+    )));
+    request_lines.push(Line::from(Span::styled(
+        "Body: type \\n for a line break; 5 MiB request/response limit",
+        Style::default().fg(theme.muted),
+    )));
+    if tester.editing {
+        request_lines.push(Line::from(vec![
+            Span::styled("Edit: ", Style::default().fg(theme.warning)),
+            Span::styled(&tester.edit_value, Style::default().fg(theme.fg)),
+        ]));
+    }
+    request_lines.push(Line::from(""));
+    request_lines.push(Line::from(Span::styled(
+        format!("SAVED REQUESTS · {}", tester.saved.len()),
+        Style::default().fg(theme.info).add_modifier(Modifier::BOLD),
+    )));
+    for (index, request) in tester.saved.iter().enumerate().take(8) {
+        let marker = if index == tester.selected_request {
+            "▸"
+        } else {
+            " "
+        };
+        request_lines.push(Line::from(format!(
+            " {marker} {}  {} {}",
+            request.name, request.method, request.url
+        )));
+    }
+    let left = Paragraph::new(request_lines)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(" Request · j/k field · e edit · m method · s save · r send ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(theme.border_active))
+                .style(Style::default().bg(theme.surface).fg(theme.fg)),
+        );
+    let response_lines = if let Some(response) = &tester.response {
+        let mut lines = vec![Line::from(Span::styled(
+            format!(
+                "HTTP {} · {} ms · {} bytes · {}",
+                response.status,
+                response.elapsed,
+                response.size,
+                if response.content_type.is_empty() {
+                    "unknown type"
+                } else {
+                    &response.content_type
+                }
+            ),
+            Style::default()
+                .fg(if response.is_error {
+                    theme.error
+                } else {
+                    theme.success
+                })
+                .add_modifier(Modifier::BOLD),
+        ))];
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "RESPONSE HEADERS",
+            Style::default().fg(theme.info),
+        )));
+        lines.extend(
+            response
+                .headers
+                .lines()
+                .map(|line| Line::from(line.to_owned())),
+        );
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "RESPONSE BODY",
+            Style::default().fg(theme.info),
+        )));
+        lines.extend(
+            response
+                .body
+                .lines()
+                .map(|line| Line::from(line.to_owned())),
+        );
+        lines
+    } else {
+        vec![Line::from(Span::styled(
+            "No response yet. Enter a URL, then press r.",
+            Style::default().fg(theme.muted),
+        ))]
+    };
+    let visible = columns[1].height.saturating_sub(2) as usize;
+    let start = tester
+        .response_scroll
+        .min(response_lines.len().saturating_sub(visible));
+    let response = Paragraph::new(
+        response_lines
+            .into_iter()
+            .skip(start)
+            .take(visible)
+            .collect::<Vec<_>>(),
+    )
+    .wrap(Wrap { trim: false })
+    .block(
+        Block::default()
+            .title(" Response · PageUp/PageDown scroll · f redirects · v TLS verify ")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(theme.border))
+            .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
+    );
+    frame.render_widget(Clear, area);
+    frame.render_widget(left, columns[0]);
+    frame.render_widget(response, columns[1]);
+    let footer = Paragraph::new(format!(" {} · [/] saved · n new · q close ", tester.status))
+        .style(Style::default().fg(theme.accent_fg).bg(theme.accent));
+    let footer_area = Rect::new(
+        area.x,
+        area.y + area.height.saturating_sub(1),
+        area.width,
+        1,
+    );
+    frame.render_widget(footer, footer_area);
+}
+
 pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
     let lines = [
         "WINDOWS, PANES, TABS & BUFFERS",
@@ -834,6 +983,7 @@ pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
         "  :profile save/use/off       Save and switch plugin sets; U updates selected plugin",
         "  :map x <command> / :unmap x Customize a Normal-mode key (persisted)",
         "  :ai / :ai auth    AI chat and provider web login (Codex, Copilot, Claude, OpenCode)",
+        "  :api / dashboard x  HTTP API request tester (save, send, inspect responses)",
         "  :w / :wa / :wq   Save / save all / save & quit (:q, :qa!)",
         "  :gs / :G         Interactive Git UI (stage, diff, commit)  :gd  Git diff",
         "",
