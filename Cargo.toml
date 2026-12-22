@@ -1,6 +1,6 @@
 [package]
 name = "dvim"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "A terminal text editor blending Vim and Emacs workflows"
 license = "MIT"
