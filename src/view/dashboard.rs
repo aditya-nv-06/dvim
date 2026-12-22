@@ -97,10 +97,16 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
     );
     frame.render_widget(header, rows[0]);
 
-    let columns = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(54), Constraint::Percentage(46)])
-        .split(rows[1]);
+    let compact = area.width < 94 || area.height < 20;
+    let columns = if compact {
+        vec![rows[1]]
+    } else {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(54), Constraint::Percentage(46)])
+            .split(rows[1])
+            .to_vec()
+    };
 
     let git_label = if git_repo {
         "Interactive Git UI (stage, diff, commit)"
@@ -109,10 +115,9 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
     };
     let git_color = if git_repo { theme.warning } else { theme.muted };
 
-    let actions = Paragraph::new(vec![
+    let mut action_lines = vec![
         Line::from(""),
         dashboard_action("Ctrl-p", "Find file with live preview", theme.accent, theme),
-        dashboard_action("Ctrl-b", "Toggle left file tree sidebar", theme.info, theme),
         dashboard_action("b", "Browse directory (two-pane)", theme.success, theme),
         dashboard_action("g", git_label, git_color, theme),
         dashboard_action(
@@ -131,68 +136,82 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
         dashboard_action("Enter", "Start a scratch buffer", theme.mode_normal, theme),
         dashboard_action("?", "Open keybindings & help", theme.info, theme),
         dashboard_action("q", "Quit Dvim", theme.error, theme),
-    ])
-    .wrap(Wrap { trim: false })
-    .block(
-        Block::default()
-            .title(" Quick Actions ")
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme.border_active))
-            .style(Style::default().bg(theme.surface).fg(theme.fg)),
-    );
+    ];
+    if compact {
+        action_lines.truncate((rows[1].height.saturating_sub(2) as usize).min(6));
+    } else {
+        action_lines.insert(
+            2,
+            dashboard_action("Ctrl-b", "Toggle left file tree sidebar", theme.info, theme),
+        );
+    }
+    let actions = Paragraph::new(action_lines)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(" Quick Actions ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(theme.border_active))
+                .style(Style::default().bg(theme.surface).fg(theme.fg)),
+        );
     frame.render_widget(actions, columns[0]);
 
-    let features = Paragraph::new(vec![
-        Line::from(""),
-        Line::from(Span::styled(
-            " 01  Tabs, Panes & Buffers",
-            Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::styled(
-            "     gt/gT tabs · C-w s/v split · C-x b list",
-            Style::default().fg(theme.muted),
-        )),
-        Line::from(""),
-        Line::from(Span::styled(
-            " 02  IntelliSense & Folding",
-            Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::styled(
-            "     Auto-complete · K hover · za/zM/zR folds",
-            Style::default().fg(theme.muted),
-        )),
-        Line::from(""),
-        Line::from(Span::styled(
-            " 03  Editing & Search",
-            Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::styled(
-            "     Autopairs · gcc comment · :filter / :occur",
-            Style::default().fg(theme.muted),
-        )),
-        Line::from(""),
-        Line::from(Span::styled(
-            " 04  Shell & Background Jobs",
-            Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::styled(
-            "     :!<cmd> shell · :bg <server> · :jobs",
-            Style::default().fg(theme.muted),
-        )),
-    ])
-    .wrap(Wrap { trim: false })
-    .block(
-        Block::default()
-            .title(" Workbench ")
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme.border))
-            .style(Style::default().bg(theme.surface).fg(theme.fg)),
-    );
-    frame.render_widget(features, columns[1]);
+    if !compact {
+        let features = Paragraph::new(vec![
+            Line::from(""),
+            Line::from(Span::styled(
+                " 01  Tabs, Panes & Buffers",
+                Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "     gt/gT tabs · C-w s/v split · C-x b list",
+                Style::default().fg(theme.muted),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                " 02  IntelliSense & Folding",
+                Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "     Auto-complete · K hover · za/zM/zR folds",
+                Style::default().fg(theme.muted),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                " 03  Editing & Search",
+                Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "     Autopairs · gcc comment · :filter / :occur",
+                Style::default().fg(theme.muted),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                " 04  Shell & Background Jobs",
+                Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "     :!<cmd> shell · :bg <server> · :jobs",
+                Style::default().fg(theme.muted),
+            )),
+        ])
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(" Workbench ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(theme.border))
+                .style(Style::default().bg(theme.surface).fg(theme.fg)),
+        );
+        frame.render_widget(features, columns[1]);
+    }
 
     // Show live feedback message on the dashboard (e.g. "Not a Git repository") or the hint bar.
-    let footer_default =
-        " ? help · Ctrl-p find · Ctrl-b tree · b browse · g git · t lsp · e plugins · T themes · : cmd ";
+    let footer_default = if compact {
+        " ? help · Ctrl-p find · b browse · g git · t lsp · e plugins · : cmd "
+    } else {
+        " ? help · Ctrl-p find · Ctrl-b tree · b browse · g git · t lsp · e plugins · T themes · : cmd "
+    };
     let is_notice = !editor.message.is_empty() && !editor.message.starts_with("NORMAL:");
     let (footer_text, footer_style) = if is_notice {
         (

@@ -5,13 +5,15 @@
 Dvim manages third-party plugins under `~/.config/dvim/extensions` and supports three plugin types:
 
 - **Dvim (`DVIM`)**: repositories with an executable `dvim-plugin` at the root (receives `DVIM_CURRENT_FILE` and arguments).
-- **Neovim (`NVIM`)**: repositories with `lua/`, `plugin/`, `*.nvim`, or `vim-*` layouts, executed via headless `nvim`.
-- **Emacs (`EMACS`)**: repositories with `.el` files (root or `lisp/`), executed via batch `emacs`.
+- **Neovim (`NVIM`)**: repositories with `lua/`, `plugin/`, `*.nvim`, or `vim-*` layouts, loaded in isolated headless `nvim` with sibling plugin paths.
+- **Emacs (`EMACS`)**: repositories with `.el` files (root or `lisp/`), loaded in isolated batch `emacs` with package and autoload paths.
+
+Neovim and Emacs plugins are host-editor code. Dvim can check that their entrypoint loads and run explicit host-editor commands, but it does not implement their editor UI APIs or expose their interactive features inside Dvim. The manager shows this compatibility boundary for the selected plugin.
 
 ### Commands & Manager UI
 - `:plugins` / `:extensions` / `:ext` (or `e` on dashboard): opens the interactive Plugin Manager (`i` install, `Enter`/`r` run, `d`/`x` remove, `q`/`Esc` close).
 - `:plugins install <git-url|owner/repo> [name]` (also `:nvim install ...` / `:emacs install ...`): clones a repository (`owner/repo` expands to GitHub HTTPS).
-- `:plugins run <name> [args...]` / `:nvim <name> [cmd]` / `:emacs <name> [elisp]`: runs a plugin against the current file and streams output to `[plugin:<name>]`.
+- `:plugins run <name> [args...]` / `:nvim <name> [cmd]` / `:emacs <name> [elisp]`: loads a plugin in its host editor, then runs optional host-editor commands against the current file and streams output to `[plugin:<name>]`.
 - `:plugins remove <name>`: uninstalls a plugin.
 
 ---

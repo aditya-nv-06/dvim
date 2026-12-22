@@ -12,7 +12,7 @@ Dvim includes built-in Tree-sitter highlighting for 14 languages and non-blockin
 - **Code Actions**: `:actions` / `:codeaction` opens interactive code actions (`Enter` applies, or `:action <n>`).
 - **Formatting & Rename**: `:format` / `:fmt` formats the buffer; `:rename <new_name>` renames a symbol across the workspace.
 - **Semantic Tokens & Inlay Hints**: `:semantic` applies LSP semantic token colors; `:inlay` toggles inline inlay hints.
-- **Restart**: `:lsp` restarts the language server for the active buffer.
+- **Status and restart**: `:lsp status` reports the active buffer's server state, `:lsp restart` restarts it, and `:lsp` starts or restarts the server. The Toolbox remains available for install logs and server availability checks.
 
 ## Supported Language Servers
 

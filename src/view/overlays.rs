@@ -470,7 +470,7 @@ pub(super) fn draw_extensions(
 ) {
     let area = centered_rect(82, 68, frame.area());
     let inner_w = area.width.saturating_sub(2) as usize;
-    let visible_count = area.height.saturating_sub(4) as usize;
+    let visible_count = area.height.saturating_sub(6) as usize;
 
     let nvim_ok = if has_binary("nvim") {
         "nvim:ok"
@@ -500,6 +500,10 @@ pub(super) fn draw_extensions(
         Line::from(Span::styled(
             "─".repeat(inner_w),
             Style::default().fg(theme.border),
+        )),
+        Line::from(Span::styled(
+            " Host-editor plugins are smoke-loaded in a subprocess; their UI features are not Dvim features.",
+            Style::default().fg(theme.warning),
         )),
     ];
 
@@ -558,6 +562,12 @@ pub(super) fn draw_extensions(
                 ),
                 Span::styled(pad, Style::default().bg(row_bg)),
             ]));
+            if is_selected {
+                lines.push(Line::from(Span::styled(
+                    format!("     {}", plugin.compatibility()),
+                    Style::default().fg(theme.info).bg(row_bg),
+                )));
+            }
         }
     }
 
@@ -593,6 +603,7 @@ pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
         "",
         "INTELLISENSE & LSP MANAGER (CORE · AI · DEVOPS)",
         "  :toolbox / Alt+t Interactive LSP Manager (install/restart/stop/logs)",
+        "  :lsp status / :lsp restart  Show active server details / restart it",
         "  C-Space / typing Auto-completion (LSP + buffer words, Tab/Enter accept)",
         "  gcc / gc (Vis)   Toggle line comment  C-b / :tree    Toggle file tree",
         "  () [] {} \"\" ''   Auto-pairs           :formatonsave  Auto-format on save",

@@ -184,6 +184,24 @@ impl Editor {
             }
 
             // LSP / IntelliSense
+            "lsp restart" => {
+                let id = self.active_buffer_id();
+                if self.active_path().is_some() {
+                    self.start_lsp_for_buffer(id);
+                    self.message = self.active_buf().lsp_status.clone().unwrap_or_else(|| {
+                        "No language server is configured for this file".to_owned()
+                    });
+                } else {
+                    self.message = "Open a source file before restarting its LSP server".to_owned();
+                }
+            }
+            "lsp status" => {
+                self.message = self
+                    .active_buf()
+                    .lsp_status
+                    .clone()
+                    .unwrap_or_else(|| "No LSP server is active for this buffer".to_owned());
+            }
             "lsp" => {
                 let buf_id = self.active_buffer_id();
                 if self.active_path().is_some() {

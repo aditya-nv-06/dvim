@@ -40,6 +40,21 @@ pub(crate) struct PluginInfo {
     pub(crate) entrypoint: Option<String>,
 }
 
+impl PluginInfo {
+    pub(crate) fn compatibility(&self) -> &'static str {
+        match self.kind {
+            PluginKind::Dvim => "Detected as Dvim; Enter runs the plugin subprocess",
+            PluginKind::Neovim => {
+                "Detected as Neovim; Enter checks its load; editor UI stays in Neovim"
+            }
+            PluginKind::Emacs => {
+                "Detected as Emacs; Enter checks its load; interactive UI stays in Emacs"
+            }
+            PluginKind::Unknown => "Unsupported layout or missing entrypoint",
+        }
+    }
+}
+
 fn extension_dir() -> io::Result<PathBuf> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -346,29 +361,32 @@ fn run_neovim(
             }
         }
     }
-    let rtp_cmd = format!("set rtp+={}", rtp_paths.join(","));
-
     let mut command = Command::new("nvim");
     command
         .arg("--headless")
         .args(["-u", "NONE"])
-        .args(["--cmd", &rtp_cmd])
         .current_dir(root);
+
+    for path in rtp_paths {
+        let escaped = path
+            .replace('\\', "\\\\")
+            .replace(' ', "\\ ")
+            .replace(',', "\\,");
+        let rtp_cmd = format!("set rtp+={escaped}");
+        command.args(["--cmd", &rtp_cmd]);
+    }
 
     if let Some(file) = file {
         command.arg(file);
     }
 
-    if !args.is_empty() {
-        let joined = args.join(" ");
-        command.args(["-c", &joined]);
-    } else if let Some(entry) = entrypoint {
+    if let Some(entry) = entrypoint {
         if entry.ends_with(".lua") {
             let full = root.join(entry);
-            command.args(["-c", &format!("luafile {}", full.display())]);
+            command.args(["-c", &format!("luafile {}", vim_escape_path(&full))]);
         } else if entry.ends_with(".vim") {
             let full = root.join(entry);
-            command.args(["-c", &format!("source {}", full.display())]);
+            command.args(["-c", &format!("source {}", vim_escape_path(&full))]);
         } else if let Some(mod_name) = entry.strip_prefix("lua/") {
             let lua = format!(
                 "lua local ok, mod = pcall(require, '{mod_name}'); if not ok then io.stderr:write(tostring(mod)..'\\n'); os.exit(1) end; print('Loaded Neovim module: {mod_name}')"
@@ -377,6 +395,9 @@ fn run_neovim(
         }
     } else {
         command.args(["-c", "runtime! plugin/**/*.vim plugin/**/*.lua"]);
+    }
+    if !args.is_empty() {
+        command.args(["-c", &args.join(" ")]);
     }
     command.args(["-c", "qa!"]);
     collect_command_output(command, name)
@@ -395,10 +416,18 @@ fn run_emacs(
         ));
     }
     let mut command = Command::new("emacs");
-    command.arg("--batch").arg("-L").arg(root).current_dir(root);
+    command
+        .arg("--batch")
+        .arg("-Q")
+        .arg("-L")
+        .arg(root)
+        .current_dir(root);
     let lisp_dir = root.join("lisp");
     if lisp_dir.is_dir() {
         command.arg("-L").arg(&lisp_dir);
+    }
+    if let Some(autoloads) = find_emacs_autoloads(root) {
+        command.arg("-l").arg(autoloads);
     }
     if let Ok(all) = list_plugins() {
         for p in all {
@@ -447,10 +476,29 @@ fn collect_command_output(mut command: Command, name: &str) -> io::Result<String
         }));
     }
     Ok(if combined.is_empty() {
-        format!("Plugin {name} loaded successfully")
+        format!("Plugin {name} loaded in its host editor")
     } else {
         combined
     })
+}
+
+fn vim_escape_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace(' ', "\\ ")
+        .replace('|', "\\|")
+}
+
+fn find_emacs_autoloads(root: &Path) -> Option<PathBuf> {
+    fs::read_dir(root)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with("-autoloads.el"))
+        })
 }
 
 pub(crate) fn has_binary(name: &str) -> bool {
