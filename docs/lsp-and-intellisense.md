@@ -40,6 +40,8 @@ Open the LSP Manager with `:toolbox`, `:tools`, `:mason`, `Alt+t`, or `t` on the
 - `j`/`k` select, `i`/`Enter` install in the background with live output logs, `r` restart matching buffers, `s` attach to active buffer, `d`/`x` stop server, `a`/`R` rescan, `q`/`Esc` close.
 - CLI install shortcut: `:toolbox install <rust|python|ruff|typescript|go|docker|yaml|bash|toml|json>`.
 
+Toolbox installs that can run without system privileges use Dvim's `~/.local/share/dvim` directory. npm, Go, and Taplo binaries are placed under its `bin/`; Pyright and Ruff use private virtual environments there. Dvim adds this directory, `~/.local/bin`, and common Cargo/Go user bin paths to its child-process `PATH`, so detected servers can start immediately. If an install fails, the final error is shown in the status message and the complete installer output remains in the Toolbox log.
+
 ## Custom Overrides
 
 1. **Global override**: set `DVIM_LSP_COMMAND` (e.g. `DVIM_LSP_COMMAND="pyright-langserver --stdio"`).

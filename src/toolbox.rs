@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -34,8 +34,8 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "pyright-langserver",
         extensions: &["py", "pyi"],
         ext_label: ".py .pyi",
-        install_label: "python3 -m pip install --user pyright",
-        install: Some(&["python3", "-m", "pip", "install", "--user", "pyright"]),
+        install_label: "install Pyright in Dvim's private Python environment",
+        install: Some(&["python3", "-m", "pip", "install", "pyright"]),
     },
     ToolInfo {
         id: "ruff",
@@ -44,8 +44,8 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "ruff",
         extensions: &["py", "pyi"],
         ext_label: ".py .pyi (lint/fmt)",
-        install_label: "python3 -m pip install --user ruff",
-        install: Some(&["python3", "-m", "pip", "install", "--user", "ruff"]),
+        install_label: "install Ruff in Dvim's private Python environment",
+        install: Some(&["python3", "-m", "pip", "install", "ruff"]),
     },
     ToolInfo {
         id: "mojo",
@@ -76,7 +76,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "typescript-language-server",
         extensions: &["js", "jsx", "mjs", "cjs", "ts", "tsx"],
         ext_label: ".js .jsx .ts .tsx",
-        install_label: "npm install --global typescript-language-server typescript",
+        install_label: "install TypeScript server in ~/.local/share/dvim/bin",
         install: Some(&[
             "npm",
             "install",
@@ -92,7 +92,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "gopls",
         extensions: &["go"],
         ext_label: ".go",
-        install_label: "go install golang.org/x/tools/gopls@latest",
+        install_label: "install gopls in ~/.local/share/dvim/bin",
         install: Some(&["go", "install", "golang.org/x/tools/gopls@latest"]),
     },
     // DevOps & Infra
@@ -113,7 +113,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "docker-langserver",
         extensions: &["dockerfile"],
         ext_label: "Dockerfile *.dockerfile",
-        install_label: "npm install --global dockerfile-language-server-nodejs",
+        install_label: "install Docker language server in ~/.local/share/dvim/bin",
         install: Some(&[
             "npm",
             "install",
@@ -128,7 +128,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "yaml-language-server",
         extensions: &["yaml", "yml"],
         ext_label: ".yaml .yml",
-        install_label: "npm install --global yaml-language-server",
+        install_label: "install YAML language server in ~/.local/share/dvim/bin",
         install: Some(&["npm", "install", "--global", "yaml-language-server"]),
     },
     ToolInfo {
@@ -138,7 +138,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "bash-language-server",
         extensions: &["sh", "bash", "zsh"],
         ext_label: ".sh .bash .zsh",
-        install_label: "npm install --global bash-language-server",
+        install_label: "install Bash language server in ~/.local/share/dvim/bin",
         install: Some(&["npm", "install", "--global", "bash-language-server"]),
     },
     ToolInfo {
@@ -148,7 +148,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "taplo",
         extensions: &["toml"],
         ext_label: ".toml",
-        install_label: "cargo install taplo-cli --locked",
+        install_label: "install Taplo in ~/.local/share/dvim/bin",
         install: Some(&["cargo", "install", "taplo-cli", "--locked"]),
     },
     ToolInfo {
@@ -158,7 +158,7 @@ pub(crate) const TOOLS: &[ToolInfo] = &[
         executable: "vscode-json-language-server",
         extensions: &["json", "jsonc"],
         ext_label: ".json .jsonc",
-        install_label: "npm install --global vscode-langservers-extracted",
+        install_label: "install JSON language server in ~/.local/share/dvim/bin",
         install: Some(&["npm", "install", "--global", "vscode-langservers-extracted"]),
     },
 ];
@@ -182,6 +182,7 @@ pub(crate) enum InstallEvent {
     Finished {
         tool_id: &'static str,
         success: bool,
+        detail: String,
     },
 }
 
@@ -276,56 +277,22 @@ impl ToolboxState {
         };
 
         self.log.clear();
-        self.push_log(format!("$ {}", cmd.join(" ")));
+        self.push_log(format!("$ {} (Dvim-managed user install)", cmd.join(" ")));
         self.installing = Some(info.id);
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         let tool_id = info.id;
         thread::spawn(move || {
-            let spawned = Command::new(cmd[0])
-                .args(&cmd[1..])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn();
-            let mut child = match spawned {
-                Ok(child) => child,
-                Err(error) => {
-                    let _ = tx.send(InstallEvent::Log(format!("error: {error}")));
-                    let _ = tx.send(InstallEvent::Finished {
-                        tool_id,
-                        success: false,
-                    });
-                    return;
-                }
+            let result = run_tool_install(info, cmd, &tx);
+            let (success, detail) = match result {
+                Ok(status) => (status.success(), format!("installer exited with {status}")),
+                Err(error) => (false, format!("installer error: {error}")),
             };
-            let tx_out = tx.clone();
-            let out_handle = child.stdout.take().map(|stdout| {
-                thread::spawn(move || {
-                    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                        if tx_out.send(InstallEvent::Log(line)).is_err() {
-                            break;
-                        }
-                    }
-                })
+            let _ = tx.send(InstallEvent::Finished {
+                tool_id,
+                success,
+                detail,
             });
-            let tx_err = tx.clone();
-            let err_handle = child.stderr.take().map(|stderr| {
-                thread::spawn(move || {
-                    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                        if tx_err.send(InstallEvent::Log(line)).is_err() {
-                            break;
-                        }
-                    }
-                })
-            });
-            let success = child.wait().is_ok_and(|status| status.success());
-            if let Some(h) = out_handle {
-                let _ = h.join();
-            }
-            if let Some(h) = err_handle {
-                let _ = h.join();
-            }
-            let _ = tx.send(InstallEvent::Finished { tool_id, success });
         });
         Ok(info.name)
     }
@@ -341,7 +308,14 @@ impl ToolboxState {
             loop {
                 match rx.try_recv() {
                     Ok(InstallEvent::Log(line)) => logs.push(line),
-                    Ok(InstallEvent::Finished { tool_id, success }) => {
+                    Ok(InstallEvent::Finished {
+                        tool_id,
+                        success,
+                        detail,
+                    }) => {
+                        if !success && logs.is_empty() {
+                            logs.push(detail);
+                        }
                         finished = Some((tool_id, success));
                         disconnect = true;
                         break;
@@ -373,6 +347,153 @@ impl ToolboxState {
         }
         finished
     }
+}
+
+pub(crate) fn prepare_tool_path() {
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let mut paths: Vec<_> = std::env::var_os("PATH")
+        .map(|value| std::env::split_paths(&value).collect())
+        .unwrap_or_default();
+    for directory in [
+        home.join(".local/share/dvim/bin"),
+        home.join(".local/bin"),
+        home.join(".cargo/bin"),
+        home.join("go/bin"),
+    ] {
+        if !paths.contains(&directory) {
+            paths.push(directory);
+        }
+    }
+    if let Ok(value) = std::env::join_paths(paths) {
+        std::env::set_var("PATH", value);
+    }
+}
+
+fn tool_install_root() -> io::Result<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| io::Error::other("HOME is not set"))?;
+    Ok(home.join(".local/share/dvim"))
+}
+
+fn run_tool_install(
+    info: &'static ToolInfo,
+    command: &'static [&'static str],
+    tx: &mpsc::Sender<InstallEvent>,
+) -> io::Result<ExitStatus> {
+    let root = tool_install_root()?;
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin)?;
+    let final_status;
+    if info.id == "python" || info.id == "ruff" {
+        let venv = root.join("venvs").join(info.id);
+        let venv_arg = venv.display().to_string();
+        let setup = run_streamed_program("python3", &["-m", "venv", &venv_arg], tx)?;
+        if !setup.success() {
+            return Err(io::Error::other(format!(
+                "could not create Python environment ({setup})"
+            )));
+        }
+        let package = command.last().copied().unwrap_or(info.id);
+        let python = venv.join("bin/python");
+        final_status = run_streamed_program(
+            python.to_str().unwrap_or("python3"),
+            &["-m", "pip", "install", "--upgrade", package],
+            tx,
+        )?;
+        if final_status.success() {
+            let target = bin.join(info.executable);
+            if target.exists() {
+                std::fs::remove_file(&target)?;
+            }
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(venv.join("bin").join(info.executable), target)?;
+        }
+    } else {
+        let mut args: Vec<String> = command[1..].iter().map(|arg| (*arg).to_owned()).collect();
+        let mut cmd = Command::new(command[0]);
+        if info.id == "go" {
+            cmd.env("GOBIN", &bin);
+        } else if command[0] == "npm" {
+            let insert = args
+                .iter()
+                .position(|arg| arg == "--global")
+                .map_or(1, |index| index + 1);
+            args.splice(
+                insert..insert,
+                ["--prefix".to_owned(), root.display().to_string()],
+            );
+        } else if command[0] == "cargo" {
+            args.splice(1..1, ["--root".to_owned(), root.display().to_string()]);
+        }
+        final_status = run_streamed_command_with_args(&mut cmd, &args, tx)?;
+    }
+    if final_status.success() {
+        Ok(final_status)
+    } else {
+        Err(io::Error::other(format!(
+            "installer exited with {final_status}"
+        )))
+    }
+}
+
+fn run_streamed_program(
+    program: &str,
+    args: &[&str],
+    tx: &mpsc::Sender<InstallEvent>,
+) -> io::Result<ExitStatus> {
+    let mut command = Command::new(program);
+    command.args(args);
+    run_streamed_command(&mut command, tx)
+}
+
+fn run_streamed_command(
+    command: &mut Command,
+    tx: &mpsc::Sender<InstallEvent>,
+) -> io::Result<ExitStatus> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let tx_out = tx.clone();
+    let out_handle = child.stdout.take().map(|stdout| {
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tx_out.send(InstallEvent::Log(line)).is_err() {
+                    break;
+                }
+            }
+        })
+    });
+    let tx_err = tx.clone();
+    let err_handle = child.stderr.take().map(|stderr| {
+        thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if tx_err.send(InstallEvent::Log(line)).is_err() {
+                    break;
+                }
+            }
+        })
+    });
+    let status = child.wait()?;
+    if let Some(handle) = out_handle {
+        let _ = handle.join();
+    }
+    if let Some(handle) = err_handle {
+        let _ = handle.join();
+    }
+    Ok(status)
+}
+
+fn run_streamed_command_with_args(
+    command: &mut Command,
+    args: &[String],
+    tx: &mpsc::Sender<InstallEvent>,
+) -> io::Result<ExitStatus> {
+    command.args(args);
+    run_streamed_command(command, tx)
 }
 
 pub(crate) fn matches_path(tool: &ToolInfo, path: &Path) -> bool {
@@ -437,16 +558,26 @@ pub(crate) fn install(name: &str) -> io::Result<String> {
     let Some(install) = tool.install else {
         return Err(io::Error::other(tool.install_label));
     };
-    let output = Command::new(install[0]).args(&install[1..]).output()?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        let detail = if stderr.is_empty() { stdout } else { stderr };
-        return Err(io::Error::other(if detail.is_empty() {
-            format!("installer exited with {}", output.status)
-        } else {
-            detail
-        }));
+    prepare_tool_path();
+    let (tx, rx) = mpsc::channel();
+    match run_tool_install(tool, install, &tx) {
+        Ok(_) => {}
+        Err(error) => {
+            let details = rx.try_iter().collect::<Vec<_>>();
+            let logs = details
+                .into_iter()
+                .filter_map(|event| match event {
+                    InstallEvent::Log(line) => Some(line),
+                    InstallEvent::Finished { .. } => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Err(io::Error::other(if logs.is_empty() {
+                error.to_string()
+            } else {
+                format!("{error}\n{logs}")
+            }));
+        }
     }
     Ok(format!(
         "{} language server installed. Restart it with :lsp",
@@ -469,7 +600,7 @@ fn probe_tool(tool: &ToolInfo) -> ToolAvailability {
     let Some(path) = find_in_path(tool.executable) else {
         return ToolAvailability::Missing;
     };
-    match Command::new(tool.executable).arg("--version").output() {
+    match Command::new(&path).arg("--version").output() {
         Ok(output) if output.status.success() => {
             let stdout = String::from_utf8_lossy(&output.stdout);
             let version = stdout

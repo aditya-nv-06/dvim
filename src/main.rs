@@ -22,6 +22,7 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
+    toolbox::prepare_tool_path();
     let mut args = env::args_os().skip(1);
     let path = args.next().map(PathBuf::from);
     let mut editor = Editor::new(path);

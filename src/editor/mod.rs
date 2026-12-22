@@ -319,7 +319,16 @@ impl Editor {
                 self.restart_lsp_for_tool(tool_id);
                 self.message = format!("Installed {tool_id} language server");
             } else {
-                self.message = format!("Install failed for {tool_id}; open :toolbox for logs");
+                let detail = self
+                    .toolbox
+                    .log
+                    .iter()
+                    .rev()
+                    .find(|line| !line.starts_with('✗'))
+                    .cloned()
+                    .unwrap_or_else(|| "see :toolbox for installer output".to_owned());
+                let detail: String = detail.chars().take(100).collect();
+                self.message = format!("Install failed for {tool_id}: {detail}");
             }
         }
     }
