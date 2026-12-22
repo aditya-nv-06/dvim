@@ -18,7 +18,7 @@ use ratatui::Frame;
 pub(crate) fn draw(frame: &mut Frame<'_>, editor: &mut Editor) {
     let theme = editor.theme;
     if editor.dashboard {
-        dashboard::draw_dashboard(frame, &theme);
+        dashboard::draw_dashboard(frame, editor);
         if let Some(Overlay::Help) = &editor.overlay {
             overlays::draw_help(frame, &theme);
         }

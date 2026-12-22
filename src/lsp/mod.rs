@@ -302,9 +302,9 @@ impl LspClient {
 
         for message in received {
             let has_method = message.get("method").and_then(Value::as_str);
-            let has_id = message.get("id");
+            let has_id = message.get("id").filter(|id| !id.is_null());
 
-            // Server -> client request (has BOTH id and method).
+            // Server -> client request (has BOTH non-null id and method).
             if let (Some(id), Some(method)) = (has_id, has_method) {
                 if let Err(error) = self.handle_server_request(id, method, message.get("params")) {
                     out.error = Some(format!("LSP reply error ({method}): {error}"));
@@ -390,7 +390,7 @@ impl LspClient {
         }
 
         if disconnected || matches!(self.child.try_wait(), Ok(Some(_))) {
-            if self.state != ServerState::Failed(String::new()) {
+            if !matches!(self.state, ServerState::Failed(_)) {
                 // Give stderr reader a tiny moment to flush the final error line.
                 thread::sleep(Duration::from_millis(15));
                 let msg = format!(

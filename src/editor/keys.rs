@@ -286,7 +286,8 @@ impl Editor {
                     Key::Enter | Key::Char('r') => {
                         if let Some(plugin) = plugins.get(*selected) {
                             let path = self.active_path();
-                            let result = crate::extensions::run(&plugin.name, &[], path.as_deref());
+                            let result =
+                                crate::extensions::run_plugin(plugin, &[], path.as_deref());
                             self.open_output_buffer(&format!("[plugin:{}]", plugin.name), result);
                         }
                         keep = false;
@@ -583,6 +584,7 @@ impl Editor {
     fn handle_dashboard(&mut self, key: Key) {
         match key {
             Key::Char('f') | Key::Ctrl('p') => self.start_picker(),
+            Key::Ctrl('b') => self.toggle_file_tree(),
             Key::Char('b') => {
                 let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
                 self.open_directory(&cwd);
@@ -590,6 +592,7 @@ impl Editor {
             Key::Char('g') => self.open_git_ui(),
             Key::Char('t') => self.open_toolbox(),
             Key::Char('e') => self.open_extensions_overlay(),
+            Key::Char('T') => self.open_theme_picker(),
             Key::Char('i') | Key::Enter | Key::Escape => {
                 self.dashboard = false;
                 self.message = "Scratch buffer".to_owned();

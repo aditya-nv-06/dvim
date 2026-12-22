@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,6 +36,7 @@ impl PluginKind {
 pub(crate) struct PluginInfo {
     pub(crate) name: String,
     pub(crate) kind: PluginKind,
+    pub(crate) path: PathBuf,
     pub(crate) entrypoint: Option<String>,
 }
 
@@ -45,24 +47,57 @@ fn extension_dir() -> io::Result<PathBuf> {
     Ok(home.join(".config/dvim/extensions"))
 }
 
-pub(crate) fn list_plugins() -> io::Result<Vec<PluginInfo>> {
-    let root = extension_dir()?;
-    if !root.exists() {
-        return Ok(Vec::new());
+fn extra_plugin_dirs() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let mut dirs = vec![
+        home.join(".local/share/nvim/lazy"),
+        home.join(".emacs.d/elpa"),
+        home.join(".config/emacs/elpa"),
+    ];
+    let pack_dir = home.join(".local/share/nvim/site/pack");
+    if let Ok(entries) = fs::read_dir(pack_dir) {
+        for entry in entries.filter_map(Result::ok) {
+            let start = entry.path().join("start");
+            if start.is_dir() {
+                dirs.push(start);
+            }
+        }
     }
+    dirs
+}
+
+pub(crate) fn list_plugins() -> io::Result<Vec<PluginInfo>> {
+    let mut roots = vec![extension_dir()?];
+    roots.extend(extra_plugin_dirs());
+
+    let mut seen = HashSet::new();
     let mut plugins = Vec::new();
-    for entry in fs::read_dir(root)?.filter_map(Result::ok) {
-        let path = entry.path();
-        if !path.is_dir() {
+    for root in roots {
+        if !root.is_dir() {
             continue;
         }
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let (kind, entrypoint) = detect_plugin(&path, &name);
-        plugins.push(PluginInfo {
-            name,
-            kind,
-            entrypoint,
-        });
+        for entry in fs::read_dir(&root)?.filter_map(Result::ok) {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name == "archives" || name == "gnupg" {
+                continue;
+            }
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let (kind, entrypoint) = detect_plugin(&path, &name);
+            plugins.push(PluginInfo {
+                name,
+                kind,
+                path,
+                entrypoint,
+            });
+        }
     }
     plugins.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(plugins)
@@ -73,10 +108,11 @@ pub(crate) fn detect_plugin(root: &Path, name: &str) -> (PluginKind, Option<Stri
         return (PluginKind::Dvim, Some("dvim-plugin".to_owned()));
     }
 
-    // Neovim: lua/, plugin/, ftplugin/, or *.nvim repo / .lua / .vim files
-    let has_lua = root.join("lua").is_dir();
-    let has_plugin_dir = root.join("plugin").is_dir();
-    if has_lua || has_plugin_dir || name.ends_with(".nvim") || name.starts_with("vim-") {
+    // Neovim: lua/, plugin/, ftplugin/, autoload/, colors/, syntax/, or *.nvim / vim-* repo
+    let has_nvim_dir = ["lua", "plugin", "ftplugin", "autoload", "colors", "syntax"]
+        .iter()
+        .any(|d| root.join(d).is_dir());
+    if has_nvim_dir || name.ends_with(".nvim") || name.starts_with("vim-") {
         let entry = find_nvim_entrypoint(root, name);
         return (PluginKind::Neovim, entry);
     }
@@ -90,30 +126,51 @@ pub(crate) fn detect_plugin(root: &Path, name: &str) -> (PluginKind, Option<Stri
 }
 
 fn find_nvim_entrypoint(root: &Path, name: &str) -> Option<String> {
-    let plugin_dir = root.join("plugin");
-    if plugin_dir.is_dir() {
-        if let Ok(entries) = fs::read_dir(&plugin_dir) {
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e == "lua" || e == "vim")
-                {
-                    return Some(format!("plugin/{}", entry.file_name().to_string_lossy()));
-                }
+    // Prefer lua/<module> for modern Neovim plugins
+    let lua_dir = root.join("lua");
+    if lua_dir.is_dir() {
+        let mod_name = name
+            .strip_suffix(".nvim")
+            .or_else(|| name.strip_suffix(".lua"))
+            .unwrap_or(name);
+        if lua_dir.join(mod_name).is_dir() || lua_dir.join(format!("{mod_name}.lua")).is_file() {
+            return Some(format!("lua/{mod_name}"));
+        }
+        // Some repositories use a Lua module name that differs from the checkout
+        // name (for example, `nvim-lspconfig` exposes `lspconfig`). Use the
+        // deterministic fallback below instead of inventing an underscore name.
+        if let Ok(entries) = fs::read_dir(&lua_dir) {
+            let mut items: Vec<String> = entries
+                .filter_map(Result::ok)
+                .map(|e| {
+                    let fname = e.file_name().to_string_lossy().into_owned();
+                    fname.strip_suffix(".lua").unwrap_or(&fname).to_owned()
+                })
+                .collect();
+            items.sort();
+            if let Some(first) = items.into_iter().next() {
+                return Some(format!("lua/{first}"));
             }
         }
     }
-    let lua_dir = root.join("lua");
-    if lua_dir.is_dir() {
-        let mod_name = name.strip_suffix(".nvim").unwrap_or(name).replace('-', "_");
-        if lua_dir.join(&mod_name).is_dir() || lua_dir.join(format!("{mod_name}.lua")).is_file() {
-            return Some(format!("lua/{mod_name}"));
-        }
-        if let Ok(entries) = fs::read_dir(&lua_dir) {
-            if let Some(first) = entries.filter_map(Result::ok).next() {
-                return Some(format!("lua/{}", first.file_name().to_string_lossy()));
+    for sub in ["plugin", "colors"] {
+        let dir = root.join(sub);
+        if dir.is_dir() {
+            if let Ok(entries) = fs::read_dir(&dir) {
+                let mut scripts: Vec<String> = entries
+                    .filter_map(Result::ok)
+                    .filter_map(|e| {
+                        let p = e.path();
+                        p.extension()
+                            .and_then(|ext| ext.to_str())
+                            .filter(|ext| *ext == "lua" || *ext == "vim")
+                            .map(|_| format!("{sub}/{}", e.file_name().to_string_lossy()))
+                    })
+                    .collect();
+                scripts.sort();
+                if let Some(first) = scripts.into_iter().next() {
+                    return Some(first);
+                }
             }
         }
     }
@@ -122,9 +179,16 @@ fn find_nvim_entrypoint(root: &Path, name: &str) -> Option<String> {
 
 fn find_emacs_entrypoint(root: &Path, name: &str) -> Option<String> {
     let clean = name.strip_suffix(".el").unwrap_or(name);
-    let preferred = format!("{clean}.el");
-    if root.join(&preferred).is_file() {
-        return Some(preferred);
+    // Strip ELPA version suffix like `magit-20240101.1234` -> `magit`
+    let base_pkg = clean
+        .rsplit_once('-')
+        .filter(|(_, ver)| ver.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .map(|(pkg, _)| pkg)
+        .unwrap_or(clean);
+    for candidate in [format!("{clean}.el"), format!("{base_pkg}.el")] {
+        if root.join(&candidate).is_file() {
+            return Some(candidate);
+        }
     }
     for dir in [root.to_path_buf(), root.join("lisp")] {
         if !dir.is_dir() {
@@ -137,7 +201,11 @@ fn find_emacs_entrypoint(root: &Path, name: &str) -> Option<String> {
                     let p = e.path();
                     if p.extension().and_then(|ext| ext.to_str()) == Some("el") {
                         let fname = e.file_name().to_string_lossy().into_owned();
-                        if !fname.ends_with("-test.el") && !fname.ends_with("-tests.el") {
+                        if !fname.ends_with("-test.el")
+                            && !fname.ends_with("-tests.el")
+                            && !fname.ends_with("-autoloads.el")
+                            && !fname.ends_with("-pkg.el")
+                        {
                             return Some(
                                 p.strip_prefix(root)
                                     .unwrap_or(&p)
@@ -200,7 +268,9 @@ pub(crate) fn remove(name: &str) -> io::Result<String> {
     validate_name(name)?;
     let path = extension_dir()?.join(name);
     if !path.is_dir() {
-        return Err(io::Error::other(format!("plugin not installed: {name}")));
+        return Err(io::Error::other(format!(
+            "plugin not installed in ~/.config/dvim/extensions: {name}"
+        )));
     }
     fs::remove_dir_all(path)?;
     Ok(format!("Removed plugin {name}"))
@@ -208,17 +278,38 @@ pub(crate) fn remove(name: &str) -> io::Result<String> {
 
 pub(crate) fn run(name: &str, args: &[&str], file: Option<&Path>) -> io::Result<String> {
     validate_name(name)?;
-    let root = extension_dir()?.join(name);
-    if !root.is_dir() {
-        return Err(io::Error::other(format!("plugin not installed: {name}")));
-    }
-    let (kind, entrypoint) = detect_plugin(&root, name);
-    match kind {
-        PluginKind::Dvim => run_dvim(&root, name, args, file),
-        PluginKind::Neovim => run_neovim(&root, name, entrypoint.as_deref(), args, file),
-        PluginKind::Emacs => run_emacs(&root, name, entrypoint.as_deref(), args, file),
+    let plugins = list_plugins()?;
+    let plugin = plugins
+        .into_iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| io::Error::other(format!("plugin not installed: {name}")))?;
+    run_plugin(&plugin, args, file)
+}
+
+pub(crate) fn run_plugin(
+    plugin: &PluginInfo,
+    args: &[&str],
+    file: Option<&Path>,
+) -> io::Result<String> {
+    match plugin.kind {
+        PluginKind::Dvim => run_dvim(&plugin.path, &plugin.name, args, file),
+        PluginKind::Neovim => run_neovim(
+            &plugin.path,
+            &plugin.name,
+            plugin.entrypoint.as_deref(),
+            args,
+            file,
+        ),
+        PluginKind::Emacs => run_emacs(
+            &plugin.path,
+            &plugin.name,
+            plugin.entrypoint.as_deref(),
+            args,
+            file,
+        ),
         PluginKind::Unknown => Err(io::Error::other(format!(
-            "{name}: could not detect dvim-plugin, Neovim (.lua/.vim), or Emacs (.el) entrypoint"
+            "{}: could not detect dvim-plugin, Neovim (.lua/.vim), or Emacs (.el) entrypoint",
+            plugin.name
         ))),
     }
 }
@@ -245,7 +336,18 @@ fn run_neovim(
             "Neovim (`nvim`) is not installed on PATH; install nvim to run Neovim plugins",
         ));
     }
-    let rtp_cmd = format!("set rtp+={}", root.display());
+
+    // Add this plugin and any sibling Neovim plugins to runtimepath so dependencies resolve.
+    let mut rtp_paths = vec![root.display().to_string()];
+    if let Ok(all) = list_plugins() {
+        for p in all {
+            if p.kind == PluginKind::Neovim && p.path != root {
+                rtp_paths.push(p.path.display().to_string());
+            }
+        }
+    }
+    let rtp_cmd = format!("set rtp+={}", rtp_paths.join(","));
+
     let mut command = Command::new("nvim");
     command
         .arg("--headless")
@@ -268,8 +370,13 @@ fn run_neovim(
             let full = root.join(entry);
             command.args(["-c", &format!("source {}", full.display())]);
         } else if let Some(mod_name) = entry.strip_prefix("lua/") {
-            command.args(["-c", &format!("lua require('{mod_name}')")]);
+            let lua = format!(
+                "lua local ok, mod = pcall(require, '{mod_name}'); if not ok then io.stderr:write(tostring(mod)..'\\n'); os.exit(1) end; print('Loaded Neovim module: {mod_name}')"
+            );
+            command.args(["-c", &lua]);
         }
+    } else {
+        command.args(["-c", "runtime! plugin/**/*.vim plugin/**/*.lua"]);
     }
     command.args(["-c", "qa!"]);
     collect_command_output(command, name)
@@ -284,7 +391,7 @@ fn run_emacs(
 ) -> io::Result<String> {
     if !has_binary("emacs") {
         return Err(io::Error::other(
-            "Emacs (`emacs`) is not installed on PATH; install emacs to run Emacs plugins",
+            "Emacs (`emacs`) is not installed on PATH; install emacs with your package manager to run Emacs plugins",
         ));
     }
     let mut command = Command::new("emacs");
@@ -292,6 +399,17 @@ fn run_emacs(
     let lisp_dir = root.join("lisp");
     if lisp_dir.is_dir() {
         command.arg("-L").arg(&lisp_dir);
+    }
+    if let Ok(all) = list_plugins() {
+        for p in all {
+            if p.kind == PluginKind::Emacs && p.path != root {
+                command.arg("-L").arg(&p.path);
+                let sub = p.path.join("lisp");
+                if sub.is_dir() {
+                    command.arg("-L").arg(sub);
+                }
+            }
+        }
     }
     if let Some(entry) = entrypoint {
         command.arg("-l").arg(root.join(entry));
@@ -302,6 +420,11 @@ fn run_emacs(
     if !args.is_empty() {
         let expr = args.join(" ");
         command.args(["--eval", &expr]);
+    } else {
+        command.args([
+            "--eval",
+            &format!("(message \"Loaded Emacs plugin: {name}\")"),
+        ]);
     }
     collect_command_output(command, name)
 }
@@ -408,6 +531,24 @@ mod tests {
         let (kind, entry) = detect_plugin(&emacs_dir, "evil");
         assert_eq!(kind, PluginKind::Emacs);
         assert_eq!(entry.as_deref(), Some("evil.el"));
+
+        let elpa_dir = base.join("dash-20240510.123");
+        fs::create_dir_all(&elpa_dir).unwrap();
+        fs::write(elpa_dir.join("dash.el"), "(provide 'dash)").unwrap();
+        let (kind, entry) = detect_plugin(&elpa_dir, "dash-20240510.123");
+        assert_eq!(kind, PluginKind::Emacs);
+        assert_eq!(entry.as_deref(), Some("dash.el"));
+
+        if has_binary("nvim") {
+            let plugin = PluginInfo {
+                name: "cool.nvim".to_owned(),
+                kind: PluginKind::Neovim,
+                path: nvim_dir.clone(),
+                entrypoint: Some("lua/cool".to_owned()),
+            };
+            let out = run_plugin(&plugin, &[], None).unwrap();
+            assert!(out.contains("Loaded Neovim module: cool"));
+        }
 
         fs::remove_dir_all(base).unwrap();
     }

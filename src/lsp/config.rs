@@ -184,8 +184,9 @@ fn project_server_config(root: &Path, path: &Path) -> io::Result<Option<(String,
 }
 
 fn project_root(path: &Path) -> PathBuf {
-    let start = path.parent().unwrap_or_else(|| Path::new("."));
-    let root = start
+    let start_raw = path.parent().unwrap_or_else(|| Path::new("."));
+    let start_canon = std::fs::canonicalize(start_raw).unwrap_or_else(|_| start_raw.to_path_buf());
+    let root = start_canon
         .ancestors()
         .find(|directory| {
             [
@@ -201,6 +202,6 @@ fn project_root(path: &Path) -> PathBuf {
             .iter()
             .any(|marker| directory.join(marker).exists())
         })
-        .unwrap_or(start);
+        .unwrap_or(&start_canon);
     std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
 }
