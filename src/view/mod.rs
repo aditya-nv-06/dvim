@@ -181,6 +181,15 @@ pub(crate) fn draw(frame: &mut Frame<'_>, editor: &mut Editor) {
             Overlay::Toolbox => {
                 toolbox_ui::draw_toolbox(frame, &editor.toolbox, &editor.buffers, &theme);
             }
+            Overlay::LspHealth => {
+                overlays::draw_lsp_health(
+                    frame,
+                    &editor.buffers,
+                    editor.active_buffer_id(),
+                    &theme,
+                );
+            }
+            Overlay::Keymaps => overlays::draw_keymaps(frame, &editor.custom_keymaps, &theme),
             Overlay::Help => overlays::draw_help(frame, &theme),
         }
     }

@@ -86,6 +86,8 @@ pub(crate) enum Overlay {
         selected: usize,
     },
     Toolbox,
+    LspHealth,
+    Keymaps,
     Help,
 }
 
@@ -117,11 +119,15 @@ pub(crate) struct Editor {
     pub(crate) dashboard: bool,
     pub(crate) overlay: Option<Overlay>,
     pub(crate) completion_pending: Option<(usize, usize, bool)>,
+    pub(crate) custom_keymaps: std::collections::BTreeMap<char, String>,
 }
 
 impl Editor {
     pub(crate) fn new(path: Option<PathBuf>) -> Self {
         let dashboard = path.is_none();
+        if let Ok(cwd) = std::env::current_dir() {
+            crate::user_state::record_recent(&cwd);
+        }
         let initial_buffer = Buffer::new_scratch(0);
         let initial_tab = Tab::new(Window::new(0, 0));
         let mut editor = Self {
@@ -154,6 +160,7 @@ impl Editor {
             dashboard,
             overlay: None,
             completion_pending: None,
+            custom_keymaps: crate::user_state::load_keymaps(),
         };
         if let Some(path) = path {
             editor.open_file(&path);
@@ -271,6 +278,16 @@ impl Editor {
         self.toolbox.ensure_scanned();
         self.dashboard = false;
         self.overlay = Some(Overlay::Toolbox);
+    }
+
+    pub(crate) fn open_lsp_health(&mut self) {
+        self.dashboard = false;
+        self.overlay = Some(Overlay::LspHealth);
+    }
+
+    pub(crate) fn open_keymaps(&mut self) {
+        self.dashboard = false;
+        self.overlay = Some(Overlay::Keymaps);
     }
 
     pub(crate) fn open_theme_picker(&mut self) {

@@ -14,6 +14,7 @@ mod terminal;
 mod theme;
 mod toolbox;
 mod tree;
+mod user_state;
 mod view;
 
 use editor::Editor;

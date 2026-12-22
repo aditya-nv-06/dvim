@@ -20,6 +20,14 @@ impl Editor {
             self.handle_dashboard(key);
             return;
         }
+        if self.mode == Mode::Normal {
+            if let Key::Char(ch) = key {
+                if let Some(command) = self.custom_keymaps.get(&ch).cloned() {
+                    self.execute_command(&command);
+                    return;
+                }
+            }
+        }
         if self.tree_focused && self.mode == Mode::Normal {
             self.handle_tree_key(key);
             return;
@@ -110,6 +118,9 @@ impl Editor {
             Overlay::Help => {
                 keep = false;
                 self.message.clear();
+            }
+            Overlay::LspHealth | Overlay::Keymaps => {
+                keep = false;
             }
             Overlay::Picker(picker) => {
                 let results = picker.results();
@@ -308,6 +319,22 @@ impl Editor {
                                 }
                                 Err(err) => self.message = format!("Plugins: {err}"),
                             }
+                        }
+                    }
+                    Key::Char('U') => {
+                        if let Some(plugin) = plugins.get(*selected) {
+                            self.message = match crate::extensions::update(&plugin.name) {
+                                Ok(message) => message,
+                                Err(error) => format!("Plugin update: {error}"),
+                            };
+                        }
+                    }
+                    Key::Char('c') => {
+                        if let Some(plugin) = plugins.get(*selected) {
+                            self.message = match crate::extensions::check_update(&plugin.name) {
+                                Ok(message) => message,
+                                Err(error) => format!("Plugin update check: {error}"),
+                            };
                         }
                     }
                     Key::Escape | Key::Char('q') | Key::Ctrl('c') => keep = false,
@@ -593,6 +620,19 @@ impl Editor {
             Key::Char('t') => self.open_toolbox(),
             Key::Char('e') => self.open_extensions_overlay(),
             Key::Char('T') => self.open_theme_picker(),
+            Key::Char('K') => self.open_keymaps(),
+            Key::Char('p') => {
+                self.begin_prompt(":");
+                self.command = "profile ".to_owned();
+            }
+            Key::Char(ch @ '1'..='5') => {
+                if let Some(path) =
+                    crate::user_state::recent_paths().get(ch as usize - '1' as usize)
+                {
+                    self.open_file(path);
+                }
+            }
+            Key::Char('r') => self.open_lsp_health(),
             Key::Char('i') | Key::Enter | Key::Escape => {
                 self.dashboard = false;
                 self.message = "Scratch buffer".to_owned();

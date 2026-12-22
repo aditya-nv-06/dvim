@@ -157,8 +157,29 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
     frame.render_widget(actions, columns[0]);
 
     if !compact {
-        let features = Paragraph::new(vec![
+        let mut feature_lines = vec![
             Line::from(""),
+            Line::from(Span::styled(
+                " RECENT FILES · press 1–5 to reopen",
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        ];
+        feature_lines.extend(crate::user_state::recent_paths().iter().enumerate().map(
+            |(index, path)| {
+                Line::from(Span::styled(
+                    format!(
+                        " {}  {}{}",
+                        index + 1,
+                        if path.is_dir() { "[project] " } else { "" },
+                        path.display()
+                    ),
+                    Style::default().fg(theme.muted),
+                ))
+            },
+        ));
+        feature_lines.extend(vec![
             Line::from(Span::styled(
                 " 01  Tabs, Panes & Buffers",
                 Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
@@ -194,23 +215,24 @@ pub(super) fn draw_dashboard(frame: &mut Frame<'_>, editor: &Editor) {
                 "     :!<cmd> shell · :bg <server> · :jobs",
                 Style::default().fg(theme.muted),
             )),
-        ])
-        .wrap(Wrap { trim: false })
-        .block(
-            Block::default()
-                .title(" Workbench ")
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(theme.border))
-                .style(Style::default().bg(theme.surface).fg(theme.fg)),
-        );
+        ]);
+        let features = Paragraph::new(feature_lines)
+            .wrap(Wrap { trim: false })
+            .block(
+                Block::default()
+                    .title(" Workbench ")
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(theme.border))
+                    .style(Style::default().bg(theme.surface).fg(theme.fg)),
+            );
         frame.render_widget(features, columns[1]);
     }
 
     // Show live feedback message on the dashboard (e.g. "Not a Git repository") or the hint bar.
     let footer_default = if compact {
-        " ? help · Ctrl-p find · b browse · g git · t lsp · e plugins · : cmd "
+        " 1–5 recent · r LSP health · Ctrl-p find · b browse · : cmd "
     } else {
-        " ? help · Ctrl-p find · Ctrl-b tree · b browse · g git · t lsp · e plugins · T themes · : cmd "
+        " 1–5 recent · r LSP health · K keymaps · p profiles · Ctrl-p find · e plugins · : cmd "
     };
     let is_notice = !editor.message.is_empty() && !editor.message.starts_with("NORMAL:");
     let (footer_text, footer_style) = if is_notice {

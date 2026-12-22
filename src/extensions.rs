@@ -115,7 +115,71 @@ pub(crate) fn list_plugins() -> io::Result<Vec<PluginInfo>> {
         }
     }
     plugins.sort_by(|a, b| a.name.cmp(&b.name));
+    if let Some(active) = crate::user_state::active_profile_plugins() {
+        plugins.retain(|plugin| active.contains(&plugin.name));
+    }
     Ok(plugins)
+}
+
+pub(crate) fn update(name: &str) -> io::Result<String> {
+    validate_name(name)?;
+    let path = extension_dir()?.join(name);
+    if !path.join(".git").exists() {
+        return Err(io::Error::other(format!(
+            "{name} is not a Dvim-managed Git checkout"
+        )));
+    }
+    let output = Command::new("git")
+        .args(["-C"])
+        .arg(&path)
+        .args(["pull", "--ff-only"])
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(format!(
+        "Updated {name}: {}",
+        String::from_utf8_lossy(&output.stdout).trim()
+    ))
+}
+
+pub(crate) fn check_update(name: &str) -> io::Result<String> {
+    validate_name(name)?;
+    let path = extension_dir()?.join(name);
+    if !path.join(".git").exists() {
+        return Err(io::Error::other(format!(
+            "{name} is not a Dvim-managed Git checkout"
+        )));
+    }
+    let fetch = Command::new("git")
+        .args(["-C"])
+        .arg(&path)
+        .args(["fetch", "--quiet"])
+        .output()?;
+    if !fetch.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&fetch.stderr).trim().to_owned(),
+        ));
+    }
+    let count = Command::new("git")
+        .args(["-C"])
+        .arg(&path)
+        .args(["rev-list", "--count", "HEAD..@{upstream}"])
+        .output()?;
+    if !count.status.success() {
+        return Err(io::Error::other("plugin has no reachable Git upstream"));
+    }
+    let commits = String::from_utf8_lossy(&count.stdout)
+        .trim()
+        .parse::<usize>()
+        .unwrap_or(0);
+    Ok(if commits == 0 {
+        format!("{name} is up to date")
+    } else {
+        format!("{name} has {commits} update(s); press U to fast-forward")
+    })
 }
 
 pub(crate) fn detect_plugin(root: &Path, name: &str) -> (PluginKind, Option<String>) {

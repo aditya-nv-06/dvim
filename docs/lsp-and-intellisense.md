@@ -13,6 +13,7 @@ Dvim includes built-in Tree-sitter highlighting for 14 languages and non-blockin
 - **Formatting & Rename**: `:format` / `:fmt` formats the buffer; `:rename <new_name>` renames a symbol across the workspace.
 - **Semantic Tokens & Inlay Hints**: `:semantic` applies LSP semantic token colors; `:inlay` toggles inline inlay hints.
 - **Status and restart**: `:lsp status` reports the active buffer's server state, `:lsp restart` restarts it, and `:lsp` starts or restarts the server. The Toolbox remains available for install logs and server availability checks.
+- **Health and project setup**: `:lsp health` (or `r` on the dashboard) lists open buffers, selected servers, status, and diagnostic counts. `:project setup` writes a suggested server override to `.dvim/settings.json` for the active file's language.
 
 ## Supported Language Servers
 

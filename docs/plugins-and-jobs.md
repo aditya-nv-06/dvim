@@ -15,6 +15,8 @@ Neovim and Emacs plugins are host-editor code. Dvim can check that their entrypo
 - `:plugins install <git-url|owner/repo> [name]` (also `:nvim install ...` / `:emacs install ...`): clones a repository (`owner/repo` expands to GitHub HTTPS).
 - `:plugins run <name> [args...]` / `:nvim <name> [cmd]` / `:emacs <name> [elisp]`: loads a plugin in its host editor, then runs optional host-editor commands against the current file and streams output to `[plugin:<name>]`.
 - `:plugins remove <name>`: uninstalls a plugin.
+- `c` checks the selected plugin for upstream commits; `U` updates it. `:plugins check/update <name|all>` checks or fast-forward updates Dvim-managed Git checkouts.
+- `:profile save <name>` saves the currently visible plugin set, `:profile use <name>` activates it, and `:profile off` shows all installed plugins again. `p` on the dashboard opens the profile command prompt.
 
 ---
 

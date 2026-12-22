@@ -40,6 +40,46 @@ pub(crate) fn resolve_server(path: &Path) -> io::Result<ServerConfig> {
     })
 }
 
+pub(crate) fn setup_project(path: &Path) -> io::Result<PathBuf> {
+    let root = project_root(path);
+    let language = settings_language_key(path);
+    let (program, args) = default_server_for_path(path).ok_or_else(|| {
+        io::Error::other(format!(
+            "no suggested language server for {}",
+            path.display()
+        ))
+    })?;
+    let dir = root.join(".dvim");
+    std::fs::create_dir_all(&dir)?;
+    let settings = dir.join("settings.json");
+    let mut value = if settings.is_file() {
+        let bytes = std::fs::read(&settings)?;
+        serde_json::from_slice::<Value>(&bytes)
+            .map_err(|error| io::Error::other(format!("invalid {}: {error}", settings.display())))?
+    } else {
+        serde_json::json!({})
+    };
+    if !value.is_object() {
+        return Err(io::Error::other(
+            ".dvim/settings.json must contain a JSON object",
+        ));
+    }
+    if value.get("lsp").is_none() {
+        value["lsp"] = serde_json::json!({});
+    }
+    if !value["lsp"].is_object() {
+        return Err(io::Error::other(
+            ".dvim/settings.json lsp must be an object",
+        ));
+    }
+    value["lsp"][&language] = serde_json::json!({"command": program, "args": args});
+    std::fs::write(
+        &settings,
+        serde_json::to_vec_pretty(&value).map_err(|error| io::Error::other(error.to_string()))?,
+    )?;
+    Ok(settings)
+}
+
 pub(crate) fn language_id(path: &Path) -> &'static str {
     if is_dockerfile(path) {
         return "dockerfile";

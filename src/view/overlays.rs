@@ -573,7 +573,107 @@ pub(super) fn draw_extensions(
 
     let panel = Paragraph::new(lines).block(
         Block::default()
-            .title(" Plugins (Dvim · Neovim · Emacs) · i install · Enter/r run · d remove · Esc close ")
+            .title(" Plugins · i install · Enter/r run · c check updates · U update · d remove · Esc close ")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(theme.border_active))
+            .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
+    );
+    frame.render_widget(Clear, area);
+    frame.render_widget(panel, area);
+}
+
+pub(super) fn draw_lsp_health(
+    frame: &mut Frame<'_>,
+    buffers: &[crate::buffer::Buffer],
+    active_id: usize,
+    theme: &Theme,
+) {
+    let area = centered_rect(90, 78, frame.area());
+    let mut lines = vec![Line::from(Span::styled(
+        "OPEN BUFFER                    SERVER / STATE                         DIAGNOSTICS",
+        Style::default()
+            .fg(theme.muted)
+            .add_modifier(Modifier::BOLD),
+    ))];
+    for buffer in buffers.iter().filter(|buffer| buffer.path.is_some()) {
+        let path = buffer
+            .path
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default();
+        let server = buffer
+            .lsp
+            .as_ref()
+            .map(|lsp| lsp.program().to_owned())
+            .or_else(|| buffer.lsp_status.clone())
+            .unwrap_or_else(|| "not configured".to_owned());
+        let errors = buffer
+            .diagnostics
+            .iter()
+            .filter(|diag| diag.severity == 1)
+            .count();
+        let warnings = buffer
+            .diagnostics
+            .iter()
+            .filter(|diag| diag.severity == 2)
+            .count();
+        let marker = if buffer.id == active_id { "▸" } else { " " };
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!("{marker} {path:<30.30} "),
+                Style::default().fg(theme.fg),
+            ),
+            Span::styled(format!("{server:<32.32} "), Style::default().fg(theme.info)),
+            Span::styled(
+                format!(
+                    "E:{errors} W:{warnings}  {}",
+                    buffer.lsp_status.as_deref().unwrap_or("")
+                ),
+                Style::default().fg(if errors > 0 { theme.error } else { theme.muted }),
+            ),
+        ]));
+    }
+    if lines.len() == 1 {
+        lines.push(Line::from(Span::styled(
+            "No open file buffers.",
+            Style::default().fg(theme.muted),
+        )));
+    }
+    let panel = Paragraph::new(lines).wrap(Wrap { trim: true }).block(
+        Block::default()
+            .title(" LSP Health · :lsp restart / :toolbox · Esc close ")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(theme.border_active))
+            .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
+    );
+    frame.render_widget(Clear, area);
+    frame.render_widget(panel, area);
+}
+
+pub(super) fn draw_keymaps(
+    frame: &mut Frame<'_>,
+    keymaps: &std::collections::BTreeMap<char, String>,
+    theme: &Theme,
+) {
+    let mut lines = vec![Line::from(Span::styled(
+        "Custom mappings run Dvim commands in Normal mode and persist in ~/.config/dvim/keymaps.json.",
+        Style::default().fg(theme.info),
+    ))];
+    if keymaps.is_empty() {
+        lines.push(Line::from("No custom mappings yet."));
+    } else {
+        for (key, command) in keymaps {
+            lines.push(Line::from(format!("  {key}  →  :{command}")));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(
+        "Use :map <single-key> <command> or :unmap <single-key>.",
+    ));
+    let area = centered_rect(78, 70, frame.area());
+    let panel = Paragraph::new(lines).block(
+        Block::default()
+            .title(" Keybinding Editor · Esc close ")
             .borders(Borders::ALL)
             .border_style(Style::default().fg(theme.border_active))
             .style(Style::default().bg(theme.overlay_bg).fg(theme.fg)),
@@ -603,6 +703,8 @@ pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
         "",
         "INTELLISENSE & LSP MANAGER (CORE · AI · DEVOPS)",
         "  :toolbox / Alt+t Interactive LSP Manager (install/restart/stop/logs)",
+        "  :lsp health / dashboard r  Overview of open LSP buffers, servers and diagnostics",
+        "  :project setup      Write a suggested project LSP configuration",
         "  :lsp status / :lsp restart  Show active server details / restart it",
         "  C-Space / typing Auto-completion (LSP + buffer words, Tab/Enter accept)",
         "  gcc / gc (Vis)   Toggle line comment  C-b / :tree    Toggle file tree",
@@ -622,6 +724,8 @@ pub(super) fn draw_help(frame: &mut Frame<'_>, theme: &Theme) {
         "  C-p / :find      Fuzzy file finder (with live preview)",
         "  :!<cmd> / :bg    Run shell cmd / background server   :jobs  Manage jobs",
         "  :plugins / :nvim / :emacs   Dvim, Neovim & Emacs plugin manager",
+        "  :profile save/use/off       Save and switch plugin sets; U updates selected plugin",
+        "  :map x <command> / :unmap x Customize a Normal-mode key (persisted)",
         "  :w / :wa / :wq   Save / save all / save & quit (:q, :qa!)",
         "  :gs / :G         Interactive Git UI (stage, diff, commit)  :gd  Git diff",
         "",

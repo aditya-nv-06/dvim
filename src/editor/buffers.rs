@@ -13,6 +13,7 @@ impl Editor {
 
     pub(crate) fn open_file(&mut self, path: &Path) {
         let abs = absolute_path(path);
+        crate::user_state::record_recent(&abs);
         if abs.is_dir() {
             self.open_directory(&abs);
             return;

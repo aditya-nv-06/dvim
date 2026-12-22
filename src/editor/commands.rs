@@ -202,6 +202,7 @@ impl Editor {
                     .clone()
                     .unwrap_or_else(|| "No LSP server is active for this buffer".to_owned());
             }
+            "lsp health" => self.open_lsp_health(),
             "lsp" => {
                 let buf_id = self.active_buffer_id();
                 if self.active_path().is_some() {
@@ -226,6 +227,29 @@ impl Editor {
 
             // Project tools, jobs & themes
             "toolbox" | "tools" | "mason" | "lsp manager" => self.open_toolbox(),
+            "keymaps" | "keymap" => self.open_keymaps(),
+            "project setup" => {
+                if let Some(path) = self.active_path() {
+                    match crate::lsp::config::setup_project(&path) {
+                        Ok(settings) => {
+                            self.message =
+                                format!("Project LSP settings written to {}", settings.display());
+                            self.start_lsp_for_buffer(self.active_buffer_id());
+                        }
+                        Err(error) => self.message = format!("Project setup: {error}"),
+                    }
+                } else {
+                    self.message = "Open a source file before running :project setup".to_owned();
+                }
+            }
+            "profile list" => {
+                let active = crate::user_state::active_profile_name()
+                    .unwrap_or_else(|| "all installed plugins".to_owned());
+                self.message = format!(
+                    "Profiles: {} · active: {active}",
+                    crate::user_state::profile_names().join(", ")
+                );
+            }
             "jobs" | "bg" => self.open_jobs_overlay(),
             "themes" | "theme" => self.open_theme_picker(),
             "NvimTreeToggle" | "tree" => self.toggle_file_tree(),
@@ -283,6 +307,103 @@ impl Editor {
                 self.run_shell_command(cmd, false);
             }
             _ if command.starts_with("theme ") => self.set_theme(&command[6..]),
+            _ if command.starts_with("profile save ") => {
+                let name = command[13..].trim();
+                let plugins: Vec<String> = crate::extensions::list_plugins()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|plugin| plugin.name)
+                    .collect();
+                self.message = match crate::user_state::save_profile(name, &plugins) {
+                    Ok(()) => format!("Saved plugin profile {name} ({} plugins)", plugins.len()),
+                    Err(error) => format!("Plugin profile: {error}"),
+                };
+            }
+            _ if command.starts_with("profile use ") => {
+                let name = command[12..].trim();
+                self.message = match crate::user_state::activate_profile(Some(name)) {
+                    Ok(()) => format!("Activated plugin profile {name}"),
+                    Err(error) => format!("Plugin profile: {error}"),
+                };
+            }
+            "profile off" => {
+                self.message = match crate::user_state::activate_profile(None) {
+                    Ok(()) => "Showing all installed plugins".to_owned(),
+                    Err(error) => format!("Plugin profile: {error}"),
+                };
+            }
+            _ if command.starts_with("plugins update ") => {
+                let name = command[15..].trim();
+                if name == "all" {
+                    self.message = crate::extensions::list_plugins()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|plugin| match crate::extensions::update(&plugin.name) {
+                            Ok(message) => message,
+                            Err(error) => format!("{}: {error}", plugin.name),
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                } else {
+                    self.message = match crate::extensions::update(name) {
+                        Ok(message) => message,
+                        Err(error) => format!("Plugin update: {error}"),
+                    };
+                }
+            }
+            _ if command.starts_with("plugins check ") => {
+                let name = command[14..].trim();
+                self.message = if name == "all" {
+                    crate::extensions::list_plugins()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(
+                            |plugin| match crate::extensions::check_update(&plugin.name) {
+                                Ok(message) => message,
+                                Err(error) => format!("{}: {error}", plugin.name),
+                            },
+                        )
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                } else {
+                    match crate::extensions::check_update(name) {
+                        Ok(message) => message,
+                        Err(error) => format!("Plugin update check: {error}"),
+                    }
+                };
+            }
+            _ if command.starts_with("map ") => {
+                let mut parts = command[4..].trim().splitn(2, char::is_whitespace);
+                let key = parts.next().unwrap_or("");
+                let action = parts.next().unwrap_or("").trim();
+                let mut chars = key.chars();
+                if let (Some(ch), true) = (chars.next(), chars.next().is_none()) {
+                    if action.is_empty() {
+                        self.message = "Usage: :map <single-key> <Dvim command>".to_owned();
+                    } else {
+                        self.custom_keymaps.insert(ch, action.to_owned());
+                        self.message = match crate::user_state::save_keymaps(&self.custom_keymaps) {
+                            Ok(()) => format!("Mapped {ch} to :{action}"),
+                            Err(error) => format!("Could not save keymap: {error}"),
+                        };
+                    }
+                } else {
+                    self.message = "Keymaps use one character per key".to_owned();
+                }
+            }
+            _ if command.starts_with("unmap ") => {
+                let key = command[6..].trim();
+                let mut chars = key.chars();
+                if let (Some(ch), true) = (chars.next(), chars.next().is_none()) {
+                    self.custom_keymaps.remove(&ch);
+                    self.message = match crate::user_state::save_keymaps(&self.custom_keymaps) {
+                        Ok(()) => format!("Removed mapping for {ch}"),
+                        Err(error) => format!("Could not save keymap: {error}"),
+                    };
+                } else {
+                    self.message = "Usage: :unmap <single-key>".to_owned();
+                }
+            }
             _ if command.starts_with("tabnew ") || command.starts_with("tabedit ") => {
                 let target = command
                     .split_once(' ')

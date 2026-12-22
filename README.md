@@ -49,6 +49,9 @@ Full guides live in [`docs/`](docs/README.md):
 | Move between panes / tabs | `Ctrl+w h/j/k/l` · `gt` / `gT` |
 | Completion / Hover / Diag | `Ctrl+Space` · `K` · `:diag` |
 | LSP Manager / Themes | `:toolbox` · `:themes` |
+| LSP health / project setup | `:lsp health` · `:project setup` |
+| Recent files / plugin profiles | Dashboard `1`–`5` · `:profile save/use/off` |
+| Keybinding editor | `:keymaps` · `:map x <command>` · `:unmap x` |
 | Interactive Git UI | `:gs` / `:G` |
 | Background server / Jobs | `:bg <cmd>` · `:jobs` |
 | Save / Save all / Quit | `:w` · `:wa` · `:q` / `:wq` |
