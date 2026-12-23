@@ -54,10 +54,10 @@ jobs:
       - name: Publish to crates.io
         if: steps.crate_version.outputs.published != 'true'
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || secrets.token || secrets.TOKEN }}
         run: |
           if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
-            echo "CARGO_REGISTRY_TOKEN is missing. Add a crates.io API token as a GitHub Actions secret with this name." >&2
+            echo "No crates.io publish token was found. Add a GitHub Actions secret named CARGO_REGISTRY_TOKEN or token." >&2
             exit 1
           fi
           cargo publish --locked
