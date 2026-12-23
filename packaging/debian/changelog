@@ -1,3 +1,9 @@
+dvim (0.2.4-1) unstable; urgency=medium
+
+  * Accept the existing `token` Actions secret name for crates.io publishing.
+
+ -- Aditya <aditya-nv-06@users.noreply.github.com>  Wed, 23 Dec 2026 12:00:00 +0530
+
 dvim (0.2.3-1) unstable; urgency=medium
 
   * Improve missing crates.io token diagnostics in the release workflow.

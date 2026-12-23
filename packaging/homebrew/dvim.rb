@@ -1,7 +1,7 @@
 class Dvim < Formula
   desc "Terminal text editor blending Vim and Emacs workflows"
   homepage "https://github.com/aditya-nv-06/dvim"
-  url "https://github.com/aditya-nv-06/dvim/archive/refs/tags/v0.2.3.tar.gz"
+  url "https://github.com/aditya-nv-06/dvim/archive/refs/tags/v0.2.4.tar.gz"
   license "MIT"
 
   depends_on "rust" => :build

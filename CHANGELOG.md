@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Accept GitHub Actions secrets named `token` or `CARGO_REGISTRY_TOKEN` for crates.io publishing.
+
 ## 0.2.3
 
 - Fail early with an actionable message when the crates.io publish token is missing.
