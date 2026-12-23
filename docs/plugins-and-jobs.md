@@ -5,7 +5,7 @@
 Dvim manages third-party plugins under `~/.config/dvim/extensions` and supports three plugin types:
 
 - **Dvim (`DVIM`)**: repositories with an executable `dvim-plugin` at the root (receives `DVIM_CURRENT_FILE` and arguments).
-- **Neovim (`NVIM`)**: repositories with `lua/`, `plugin/`, `*.nvim`, or `vim-*` layouts, loaded in isolated headless `nvim` with sibling plugin paths.
+- **Neovim (`NVIM`)**: repositories with `lua/`, `plugin/`, `*.nvim`, or `vim-*` layouts, loaded in isolated headless `nvim` with sibling plugin paths. Dvim loads `plugin/` and `after/plugin/` startup scripts and smoke-loads the detected Lua module when present.
 - **Emacs (`EMACS`)**: repositories with `.el` files (root or `lisp/`), loaded in isolated batch `emacs` with package and autoload paths.
 
 Neovim and Emacs plugins are host-editor code. Their keymaps and UI run in Neovim or Emacs, not inside Dvim; Dvim does not implement those editors' APIs. Dvim can check that an entrypoint loads and run explicit host-editor commands, and its plugin manager displays this boundary for the selected plugin. Dvim's own mappings are separate: `:map <single-key> <Dvim command>`.

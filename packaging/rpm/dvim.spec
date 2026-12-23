@@ -1,5 +1,5 @@
 Name:           dvim
-Version:        0.1.0
+Version:        0.2.2
 Release:        1%{?dist}
 Summary:        A terminal text editor blending Vim and Emacs workflows
 

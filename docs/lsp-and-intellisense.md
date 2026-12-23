@@ -1,6 +1,6 @@
 # LSP & IntelliSense
 
-Dvim includes built-in Tree-sitter highlighting for Rust, Python, JavaScript, TypeScript/TSX, Go, C/C++, HTML, JSON, YAML, TOML, and shell scripts. It also recognizes common C++ source/header suffixes, Makefiles, PKGBUILD files, and Dockerfiles. Other languages can receive semantic highlighting from a configured LSP server.
+Dvim includes built-in Tree-sitter syntax highlighting for Rust, Python, JavaScript, TypeScript/TSX, Go, C/C++, HTML, JSON, YAML, TOML, and shell scripts. It also recognizes common C++ source/header suffixes, Makefiles, PKGBUILD files, and Dockerfiles. Syntax highlighting for other languages requires a configured LSP server that provides semantic tokens. The `#RRGGBB` hex colorizer runs independently of syntax highlighting and works in any file type.
 
 ## IntelliSense Controls
 

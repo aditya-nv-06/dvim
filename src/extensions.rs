@@ -429,38 +429,41 @@ fn run_neovim(
         .args(["-u", "NONE"])
         .current_dir(root);
 
-    for path in rtp_paths {
-        let escaped = path
-            .replace('\\', "\\\\")
-            .replace(' ', "\\ ")
-            .replace(',', "\\,");
-        let rtp_cmd = format!("set rtp+={escaped}");
-        command.args(["--cmd", &rtp_cmd]);
-    }
+    let escaped_paths = rtp_paths
+        .iter()
+        .map(|path| {
+            path.replace('\\', "\\\\")
+                .replace(' ', "\\ ")
+                .replace(',', "\\,")
+        })
+        .collect::<Vec<_>>();
+    let rtp_cmd = format!("set rtp+={}", escaped_paths.join(","));
+    command.args(["--cmd", &rtp_cmd]);
 
     if let Some(file) = file {
         command.arg(file);
     }
 
+    // Neovim plugins commonly have both a Lua module and plugin/*.lua or
+    // after/plugin/*.lua startup files. Loading just the detected module skips
+    // those startup files, while loading only plugin/* misses module-only
+    // plugins. Load the standard runtime files and then smoke-load the module.
+    let mut startup_commands = vec![
+        "runtime! plugin/**/*.vim plugin/**/*.lua after/plugin/**/*.vim after/plugin/**/*.lua"
+            .to_owned(),
+    ];
     if let Some(entry) = entrypoint {
-        if entry.ends_with(".lua") {
-            let full = root.join(entry);
-            command.args(["-c", &format!("luafile {}", vim_escape_path(&full))]);
-        } else if entry.ends_with(".vim") {
-            let full = root.join(entry);
-            command.args(["-c", &format!("source {}", vim_escape_path(&full))]);
-        } else if let Some(mod_name) = entry.strip_prefix("lua/") {
+        if let Some(mod_name) = entry.strip_prefix("lua/") {
             let lua = format!(
                 "lua local ok, mod = pcall(require, '{mod_name}'); if not ok then io.stderr:write(tostring(mod)..'\\n'); os.exit(1) end; print('Loaded Neovim module: {mod_name}')"
             );
-            command.args(["-c", &lua]);
+            startup_commands.push(lua);
         }
-    } else {
-        command.args(["-c", "runtime! plugin/**/*.vim plugin/**/*.lua"]);
     }
     if !args.is_empty() {
-        command.args(["-c", &args.join(" ")]);
+        startup_commands.push(args.join(" "));
     }
+    command.args(["-c", &startup_commands.join(" | ")]);
     command.args(["-c", "qa!"]);
     collect_command_output(command, name)
 }
@@ -542,13 +545,6 @@ fn collect_command_output(mut command: Command, name: &str) -> io::Result<String
     } else {
         combined
     })
-}
-
-fn vim_escape_path(path: &Path) -> String {
-    path.to_string_lossy()
-        .replace('\\', "\\\\")
-        .replace(' ', "\\ ")
-        .replace('|', "\\|")
 }
 
 fn find_emacs_autoloads(root: &Path) -> Option<PathBuf> {

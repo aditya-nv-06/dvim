@@ -24,8 +24,14 @@ impl GitEntry {
 }
 
 pub(crate) fn is_repo(dir: &Path) -> bool {
-    dir.ancestors()
-        .any(|ancestor| ancestor.join(".git").exists())
+    Command::new("git")
+        .args(["-C"])
+        .arg(dir)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+        .is_ok_and(|output| {
+            output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == "true"
+        })
 }
 
 pub(crate) fn current_dir_is_repo() -> bool {
@@ -176,7 +182,12 @@ mod tests {
         std::fs::create_dir_all(&plain).unwrap();
         assert!(!is_repo(&plain));
 
-        std::fs::create_dir_all(plain.join(".git")).unwrap();
+        let status = Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(&plain)
+            .status()
+            .unwrap();
+        assert!(status.success());
         assert!(is_repo(&plain));
         std::fs::remove_dir_all(&plain).unwrap();
     }
