@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Fail early with an actionable message when the crates.io publish token is missing.
+
 ## 0.2.2
 
 - Load Neovim plugin startup scripts from `plugin/` and `after/plugin/` while smoke-loading detected Lua modules.

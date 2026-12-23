@@ -1,6 +1,6 @@
 # Maintainer: Aditya <aditya-nv-06@users.noreply.github.com>
 pkgname=dvim
-pkgver=0.2.2
+pkgver=0.2.3
 pkgrel=1
 pkgdesc="A terminal text editor blending Vim and Emacs workflows"
 arch=('x86_64' 'aarch64')

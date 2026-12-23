@@ -1,3 +1,9 @@
+dvim (0.2.3-1) unstable; urgency=medium
+
+  * Improve missing crates.io token diagnostics in the release workflow.
+
+ -- Aditya <aditya-nv-06@users.noreply.github.com>  Wed, 23 Dec 2026 12:00:00 +0530
+
 dvim (0.2.2-1) unstable; urgency=medium
 
   * Fix Neovim plugin startup loading and Git repository detection.
