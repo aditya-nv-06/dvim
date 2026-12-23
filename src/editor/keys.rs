@@ -400,9 +400,21 @@ impl Editor {
                     }
                     Key::Enter | Key::Char('r') => {
                         if let Some(plugin) = plugins.get(*selected) {
+                            let plugin = plugin.clone();
                             let path = self.active_path();
-                            let result =
-                                crate::extensions::run_plugin(plugin, &[], path.as_deref());
+                            let buffer_text = self.active_buf().text();
+                            let result = crate::extensions::run_plugin_with_buffer(
+                                &plugin,
+                                &[],
+                                path.as_deref(),
+                                &buffer_text,
+                            )
+                            .map(|(output, updated)| {
+                                if let Some(text) = updated {
+                                    self.apply_plugin_buffer(&text);
+                                }
+                                output
+                            });
                             self.open_output_buffer(&format!("[plugin:{}]", plugin.name), result);
                         }
                         keep = false;

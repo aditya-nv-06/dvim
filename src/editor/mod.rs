@@ -416,6 +416,32 @@ impl Editor {
         }
     }
 
+    pub(crate) fn apply_plugin_buffer(&mut self, text: &str) {
+        if self.active_buf().readonly {
+            self.message = "Plugin cannot edit a read-only buffer".to_owned();
+            return;
+        }
+        let next_lines = crate::buffer::split_lines_posix(text);
+        if self.active_buf().lines == next_lines {
+            return;
+        }
+        let (row, col) = (self.active_win().row, self.active_win().col);
+        let buffer = self.active_buf_mut();
+        buffer.save_undo(row, col);
+        buffer.lines = next_lines;
+        buffer.ensure_valid();
+        buffer.dirty = true;
+        buffer.semantic_tokens.clear();
+        buffer.inlay_hints.clear();
+        let lines = buffer.lines.clone();
+        if let Some(lsp) = buffer.lsp.as_mut() {
+            if let Err(error) = lsp.sync(&lines) {
+                self.message = format!("Plugin updated buffer; LSP sync failed: {error}");
+            }
+        }
+        self.clamp_active();
+    }
+
     pub(crate) fn poll_toolbox(&mut self) {
         if let Some((tool_id, success)) = self.toolbox.poll() {
             if success {
@@ -588,6 +614,17 @@ mod tests {
         editor.redo();
         assert_eq!(editor.active_buf().lines, vec!["ab"]);
         assert_eq!(editor.active_win().col, 2);
+    }
+
+    #[test]
+    fn plugin_api_buffer_replacements_are_undoable() {
+        let mut editor = Editor::new(None);
+        editor.active_buf_mut().lines = vec!["before".to_owned()];
+        editor.apply_plugin_buffer("after");
+        assert_eq!(editor.active_buf().lines, vec!["after"]);
+        assert!(editor.active_buf().dirty);
+        editor.undo();
+        assert_eq!(editor.active_buf().lines, vec!["before"]);
     }
 
     #[test]

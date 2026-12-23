@@ -4,7 +4,7 @@
 
 Dvim manages third-party plugins under `~/.config/dvim/extensions` and supports three plugin types:
 
-- **Dvim (`DVIM`)**: repositories with an executable `dvim-plugin` at the root (receives `DVIM_CURRENT_FILE` and arguments).
+- **Dvim (`DVIM`)**: repositories with an executable `dvim-plugin` at the root, or a Lua API plugin in `dvim-plugin.lua` (requires `lua` or `luajit`).
 - **Neovim (`NVIM`)**: repositories with `lua/`, `plugin/`, `*.nvim`, or `vim-*` layouts, loaded in isolated headless `nvim` with sibling plugin paths. Dvim loads `plugin/` and `after/plugin/` startup scripts and smoke-loads the detected Lua module when present.
 - **Emacs (`EMACS`)**: repositories with `.el` files (root or `lisp/`), loaded in isolated batch `emacs` with package and autoload paths.
 
@@ -19,6 +19,8 @@ For `nvim-cpp`, the default mappings are Neovim mappings. `<leader>` is a space 
 - `:plugins remove <name>`: uninstalls a plugin.
 - `c` checks the selected plugin for upstream commits; `U` updates it. `:plugins check/update <name|all>` checks or fast-forward updates Dvim-managed Git checkouts.
 - `:profile save <name>` saves the currently visible plugin set, `:profile use <name>` activates it, and `:profile off` shows all installed plugins again. `p` on the dashboard opens the profile command prompt.
+
+See [Dvim Lua Plugin API](dvim-plugin-api.md) for the Dvim-native Lua interface and an example plugin. Neovim plugins that use `vim.*` must be ported to this API to run as Dvim plugins.
 
 ---
 

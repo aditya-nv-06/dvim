@@ -3,6 +3,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static NEXT_LUA_BUFFER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PluginKind {
@@ -24,7 +28,7 @@ impl PluginKind {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Dvim => "Dvim native plugin",
+            Self::Dvim => "Dvim plugin (executable or Lua API)",
             Self::Neovim => "Neovim (Lua / Vimscript) plugin",
             Self::Emacs => "Emacs (Emacs Lisp) plugin",
             Self::Unknown => "Unknown plugin layout",
@@ -43,7 +47,7 @@ pub(crate) struct PluginInfo {
 impl PluginInfo {
     pub(crate) fn compatibility(&self) -> &'static str {
         match self.kind {
-            PluginKind::Dvim => "Detected as Dvim; Enter runs the plugin subprocess",
+            PluginKind::Dvim => "Dvim API plugin; Enter runs its command in Dvim",
             PluginKind::Neovim => "Neovim-only plugin; keymaps work in Neovim, not in Dvim",
             PluginKind::Emacs => {
                 "Detected as Emacs; Enter checks its load; interactive UI stays in Emacs"
@@ -183,6 +187,9 @@ pub(crate) fn check_update(name: &str) -> io::Result<String> {
 pub(crate) fn detect_plugin(root: &Path, name: &str) -> (PluginKind, Option<String>) {
     if root.join("dvim-plugin").is_file() {
         return (PluginKind::Dvim, Some("dvim-plugin".to_owned()));
+    }
+    if root.join("dvim-plugin.lua").is_file() {
+        return (PluginKind::Dvim, Some("dvim-plugin.lua".to_owned()));
     }
 
     // Neovim: lua/, plugin/, ftplugin/, autoload/, colors/, syntax/, or *.nvim / vim-* repo
@@ -353,14 +360,18 @@ pub(crate) fn remove(name: &str) -> io::Result<String> {
     Ok(format!("Removed plugin {name}"))
 }
 
-pub(crate) fn run(name: &str, args: &[&str], file: Option<&Path>) -> io::Result<String> {
+pub(crate) fn run_with_buffer(
+    name: &str,
+    args: &[&str],
+    file: Option<&Path>,
+    buffer_text: &str,
+) -> io::Result<(String, Option<String>)> {
     validate_name(name)?;
-    let plugins = list_plugins()?;
-    let plugin = plugins
+    let plugin = list_plugins()?
         .into_iter()
-        .find(|p| p.name == name)
+        .find(|plugin| plugin.name == name)
         .ok_or_else(|| io::Error::other(format!("plugin not installed: {name}")))?;
-    run_plugin(&plugin, args, file)
+    run_plugin_with_buffer(&plugin, args, file, buffer_text)
 }
 
 pub(crate) fn run_plugin(
@@ -369,7 +380,14 @@ pub(crate) fn run_plugin(
     file: Option<&Path>,
 ) -> io::Result<String> {
     match plugin.kind {
-        PluginKind::Dvim => run_dvim(&plugin.path, &plugin.name, args, file),
+        PluginKind::Dvim => run_dvim(
+            &plugin.path,
+            &plugin.name,
+            plugin.entrypoint.as_deref(),
+            args,
+            file,
+            None,
+        ),
         PluginKind::Neovim => run_neovim(
             &plugin.path,
             &plugin.name,
@@ -385,13 +403,37 @@ pub(crate) fn run_plugin(
             file,
         ),
         PluginKind::Unknown => Err(io::Error::other(format!(
-            "{}: could not detect dvim-plugin, Neovim (.lua/.vim), or Emacs (.el) entrypoint",
+            "{}: could not detect dvim-plugin, dvim-plugin.lua, Neovim (.lua/.vim), or Emacs (.el) entrypoint",
             plugin.name
         ))),
     }
 }
 
-fn run_dvim(root: &Path, name: &str, args: &[&str], file: Option<&Path>) -> io::Result<String> {
+pub(crate) fn run_plugin_with_buffer(
+    plugin: &PluginInfo,
+    args: &[&str],
+    file: Option<&Path>,
+    buffer_text: &str,
+) -> io::Result<(String, Option<String>)> {
+    if plugin.kind == PluginKind::Dvim && plugin.entrypoint.as_deref() == Some("dvim-plugin.lua") {
+        run_dvim_lua(&plugin.path, &plugin.name, args, file, Some(buffer_text))
+    } else {
+        run_plugin(plugin, args, file).map(|output| (output, None))
+    }
+}
+
+fn run_dvim(
+    root: &Path,
+    name: &str,
+    entrypoint: Option<&str>,
+    args: &[&str],
+    file: Option<&Path>,
+    buffer_text: Option<&str>,
+) -> io::Result<String> {
+    if entrypoint == Some("dvim-plugin.lua") {
+        return run_dvim_lua(root, name, args, file, buffer_text).map(|(output, _)| output);
+    }
+
     let executable = root.join("dvim-plugin");
     let mut command = Command::new(executable);
     command.args(args).current_dir(root);
@@ -400,6 +442,113 @@ fn run_dvim(root: &Path, name: &str, args: &[&str], file: Option<&Path>) -> io::
     }
     collect_command_output(command, name)
 }
+
+fn run_dvim_lua(
+    root: &Path,
+    name: &str,
+    args: &[&str],
+    file: Option<&Path>,
+    buffer_text: Option<&str>,
+) -> io::Result<(String, Option<String>)> {
+    let interpreter = if has_binary("lua") {
+        "lua"
+    } else if has_binary("luajit") {
+        "luajit"
+    } else {
+        return Err(io::Error::other(
+            "Lua plugin requires `lua` or `luajit` on PATH",
+        ));
+    };
+    let buffer_path = buffer_text.map(create_lua_buffer_file).transpose()?;
+    let mut command = Command::new(interpreter);
+    command
+        .arg("-e")
+        .arg(DVIM_LUA_API)
+        .arg(root.join("dvim-plugin.lua"))
+        .args(args)
+        .current_dir(root)
+        .env("DVIM_PLUGIN_ROOT", root);
+    if let Some(file) = file {
+        command.env("DVIM_CURRENT_FILE", file);
+    }
+    if let Some(path) = &buffer_path {
+        command.env("DVIM_BUFFER_FILE", path);
+    }
+    let result = collect_command_output(command, name);
+    let updated_buffer = buffer_path.as_ref().and_then(|path| {
+        let updated = fs::read_to_string(path).ok();
+        let _ = fs::remove_file(path);
+        updated.filter(|text| Some(text.as_str()) != buffer_text)
+    });
+    result.map(|output| (output, updated_buffer))
+}
+
+fn create_lua_buffer_file(contents: &str) -> io::Result<PathBuf> {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "dvim-lua-buffer-{}-{nonce}-{}",
+        std::process::id(),
+        NEXT_LUA_BUFFER.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, contents)?;
+    Ok(path)
+}
+
+const DVIM_LUA_API: &str = r#"
+local root = os.getenv("DVIM_PLUGIN_ROOT") or "."
+package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
+
+dvim = {
+  api_version = 1,
+  current_file = os.getenv("DVIM_CURRENT_FILE"),
+  buffer_file = os.getenv("DVIM_BUFFER_FILE"),
+  plugin_root = root,
+  args = {},
+}
+for i = 1, #arg do
+  dvim.args[i] = arg[i]
+end
+
+function dvim.notify(message)
+  print(tostring(message))
+end
+
+function dvim.read_file(path)
+  path = path or dvim.current_file
+  if not path then return nil, "no file path provided" end
+  local file, err = io.open(path, "rb")
+  if not file then return nil, err end
+  local contents = file:read("*a")
+  file:close()
+  return contents
+end
+
+function dvim.write_file(path, contents)
+  if contents == nil then contents, path = path, dvim.current_file end
+  path = path or dvim.current_file
+  if not path then return nil, "no file path provided" end
+  local file, err = io.open(path, "wb")
+  if not file then return nil, err end
+  file:write(contents)
+  file:close()
+  return true
+end
+
+function dvim.get_text()
+  local path = dvim.buffer_file or dvim.current_file
+  if not path then return nil, "no active file or buffer" end
+  return dvim.read_file(path)
+end
+
+function dvim.set_text(contents)
+  local path = dvim.buffer_file or dvim.current_file
+  if not path then return nil, "no active file or buffer" end
+  return dvim.write_file(path, contents)
+end
+"#;
 
 fn run_neovim(
     root: &Path,
@@ -426,7 +575,7 @@ fn run_neovim(
     let mut command = Command::new("nvim");
     command
         .arg("--headless")
-        .args(["-u", "NONE"])
+        .args(["-u", "NONE", "-i", "NONE"])
         .current_dir(root);
 
     let escaped_paths = rtp_paths
@@ -448,22 +597,21 @@ fn run_neovim(
     // after/plugin/*.lua startup files. Loading just the detected module skips
     // those startup files, while loading only plugin/* misses module-only
     // plugins. Load the standard runtime files and then smoke-load the module.
-    let mut startup_commands = vec![
-        "runtime! plugin/**/*.vim plugin/**/*.lua after/plugin/**/*.vim after/plugin/**/*.lua"
-            .to_owned(),
-    ];
+    command.args([
+        "-c",
+        "runtime! plugin/**/*.vim plugin/**/*.lua after/plugin/**/*.vim after/plugin/**/*.lua",
+    ]);
     if let Some(entry) = entrypoint {
         if let Some(mod_name) = entry.strip_prefix("lua/") {
             let lua = format!(
                 "lua local ok, mod = pcall(require, '{mod_name}'); if not ok then io.stderr:write(tostring(mod)..'\\n'); os.exit(1) end; print('Loaded Neovim module: {mod_name}')"
             );
-            startup_commands.push(lua);
+            command.args(["-c", &lua]);
         }
     }
     if !args.is_empty() {
-        startup_commands.push(args.join(" "));
+        command.args(["-c", &args.join(" ")]);
     }
-    command.args(["-c", &startup_commands.join(" | ")]);
     command.args(["-c", "qa!"]);
     collect_command_output(command, name)
 }
@@ -624,9 +772,49 @@ mod tests {
         fs::write(dvim_dir.join("dvim-plugin"), "#!/bin/sh\n").unwrap();
         assert_eq!(detect_plugin(&dvim_dir, "my-dvim").0, PluginKind::Dvim);
 
+        let lua_dir = base.join("lua-dvim");
+        fs::create_dir_all(&lua_dir).unwrap();
+        fs::write(
+            lua_dir.join("dvim-plugin.lua"),
+            "if dvim.args[1] == 'append' then local text, err = dvim.get_text(); assert(text, err); assert(dvim.set_text(text .. '\\n' .. dvim.args[2])); dvim.notify('appended') else dvim.notify(dvim.args[1] .. ':' .. (dvim.current_file or 'none')) end",
+        )
+        .unwrap();
+        let (kind, entry) = detect_plugin(&lua_dir, "lua-dvim");
+        assert_eq!(kind, PluginKind::Dvim);
+        assert_eq!(entry.as_deref(), Some("dvim-plugin.lua"));
+        if has_binary("lua") || has_binary("luajit") {
+            let plugin = PluginInfo {
+                name: "lua-dvim".to_owned(),
+                kind,
+                path: lua_dir.clone(),
+                entrypoint: entry,
+            };
+            let (output, updated) = run_plugin_with_buffer(
+                &plugin,
+                &["append", "added"],
+                Some(Path::new("demo.txt")),
+                "first\nsecond",
+            )
+            .unwrap();
+            assert!(output.contains("appended"), "{output}");
+            assert_eq!(updated.as_deref(), Some("first\nsecond\nadded"));
+        }
+
         let nvim_dir = base.join("cool.nvim");
         fs::create_dir_all(nvim_dir.join("lua/cool")).unwrap();
         fs::write(nvim_dir.join("lua/cool/init.lua"), "").unwrap();
+        fs::create_dir_all(nvim_dir.join("plugin")).unwrap();
+        fs::write(
+            nvim_dir.join("plugin/cool.lua"),
+            "vim.g.dvim_plugin_startup = true",
+        )
+        .unwrap();
+        fs::create_dir_all(nvim_dir.join("after/plugin")).unwrap();
+        fs::write(
+            nvim_dir.join("after/plugin/cool.lua"),
+            "vim.g.dvim_after_plugin_startup = true",
+        )
+        .unwrap();
         let (kind, entry) = detect_plugin(&nvim_dir, "cool.nvim");
         assert_eq!(kind, PluginKind::Neovim);
         assert_eq!(entry.as_deref(), Some("lua/cool"));
@@ -652,8 +840,16 @@ mod tests {
                 path: nvim_dir.clone(),
                 entrypoint: Some("lua/cool".to_owned()),
             };
-            let out = run_plugin(&plugin, &[], None).unwrap();
-            assert!(out.contains("Loaded Neovim module: cool"));
+            let out = run_plugin(
+                &plugin,
+                &[
+                    "lua assert(vim.g.dvim_plugin_startup and vim.g.dvim_after_plugin_startup, 'plugin startup files did not load'); print('startup files loaded')",
+                ],
+                None,
+            )
+            .unwrap();
+            assert!(out.contains("Loaded Neovim module: cool"), "{out}");
+            assert!(out.contains("startup files loaded"), "{out}");
         }
 
         fs::remove_dir_all(base).unwrap();
